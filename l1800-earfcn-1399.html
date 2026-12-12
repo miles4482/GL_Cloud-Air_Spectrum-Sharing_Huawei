@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>L1800 EARFCN 1399 — 20 MHz and 10 MHz</title>
+  <style>
+    :root {
+      --ink: #1b2430;
+      --muted: #5c6775;
+      --line: #d7d1c6;
+      --paper: #f6f3ec;
+      --card: #fffdf8;
+      --blue: #2c6f9a;
+      --blue-deep: #1a4c6d;
+      --amber: #d4892a;
+      --amber-deep: #9a5e14;
+      --gold: #c6a15a;
+      --gold-deep: #8d6d2e;
+      --outside: #e4dfd4;
+      --outside-deep: #c9c2b4;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background: var(--paper);
+      color: var(--ink);
+      font: 16px/1.5 "Segoe UI", "Helvetica Neue", sans-serif;
+    }
+    header {
+      display: grid;
+      grid-template-columns: 1.4fr 0.8fr;
+      gap: 24px;
+      padding: 32px 40px 24px;
+      border-bottom: 1px solid var(--line);
+      background: #efeae1;
+    }
+    .kicker {
+      margin: 0;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    h1 { margin: 4px 0 6px; font-size: 34px; font-weight: 650; letter-spacing: -0.03em; }
+    h2 { margin: 0 0 8px; font-size: 22px; letter-spacing: -0.02em; }
+    h3 { margin: 0 0 6px; font-size: 16px; }
+    p { margin: 0; }
+    .lede { max-width: 68ch; color: var(--muted); }
+    .titleblock {
+      margin: 0;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 16px;
+      align-content: end;
+      font-variant-numeric: tabular-nums;
+      font-size: 14px;
+    }
+    .titleblock dt { color: var(--muted); }
+    .titleblock dd { margin: 0; font-weight: 650; }
+    main { padding: 28px 40px 64px; display: grid; gap: 28px; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .stat {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 14px 16px 12px;
+    }
+    .stat b {
+      display: block;
+      font-size: 26px;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat span { color: var(--muted); font-size: 13px; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink);
+      padding: 7px 12px;
+      font: inherit;
+      cursor: pointer;
+    }
+    button[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 16px 16px 12px;
+    }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .note { color: var(--muted); font-size: 14px; }
+    svg { display: block; width: 100%; height: auto; }
+    .scroll { overflow-x: auto; }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+    .swatch { width: 12px; height: 12px; display: inline-block; margin-right: 6px; vertical-align: -1px; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+    th { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
+    td.num, th.num { text-align: right; }
+    tbody tr:nth-child(even) { background: #faf8f3; }
+    .mapwrap { max-height: 520px; overflow: auto; border: 1px solid var(--line); background: var(--card); }
+    .mapwrap thead th { position: sticky; top: 0; background: #efeae1; }
+    .foot { color: var(--muted); font-size: 13px; max-width: 85ch; }
+    @media (max-width: 900px) {
+      header, .stats, .split { grid-template-columns: 1fr; }
+      header, main { padding-left: 18px; padding-right: 18px; }
+      h1 { font-size: 28px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <p class="kicker">Band 3 FDD · downlink occupancy</p>
+      <h1>EARFCN 1399</h1>
+      <p class="lede">One center frequency, drawn twice. The 10 MHz channel is the middle of the 20 MHz channel. Uplink uses the same ARFCN placement, 95 MHz lower.</p>
+    </div>
+    <dl class="titleblock">
+      <dt>DL center</dt><dd>1824.9 MHz</dd>
+      <dt>UL center</dt><dd>1729.9 MHz</dd>
+      <dt>20 MHz DL</dt><dd>1814.9 – 1834.9</dd>
+      <dt>10 MHz DL</dt><dd>1819.9 – 1829.9</dd>
+    </dl>
+  </header>
+  <main>
+    <section class="stats" id="stats"></section>
+
+    <section>
+      <h2>Aligned on one frequency axis</h2>
+      <p class="note" style="margin-bottom:12px">Orange is the LTE guard. Blue is the resource-block region. Gray GSM carriers are outside that channel. Gold marks a GSM carrier that crosses a resource-block edge.</p>
+      <div class="toolbar" role="group" aria-label="Channel width">
+        <button type="button" data-view="both" aria-pressed="true">Both widths</button>
+        <button type="button" data-view="20" aria-pressed="false">20 MHz</button>
+        <button type="button" data-view="10" aria-pressed="false">10 MHz</button>
+      </div>
+      <div class="scroll panel" style="margin-top:12px" id="overview"></div>
+      <div class="legend" style="margin-top:10px">
+        <span><i class="swatch" style="background:var(--blue)"></i>LTE resource blocks</span>
+        <span><i class="swatch" style="background:var(--amber)"></i>LTE guard</span>
+        <span><i class="swatch" style="background:var(--gold)"></i>Straddles a PRB edge</span>
+        <span><i class="swatch" style="background:var(--outside)"></i>Outside the channel</span>
+      </div>
+    </section>
+
+    <section class="split" id="mix"></section>
+
+    <section>
+      <h2>Channel edges</h2>
+      <p class="note" style="margin-bottom:12px">Dashed lines are the channel edge and the resource-block edge. Numbers are GSM ARFCNs. Even and odd carriers are staggered so the labels stay readable.</p>
+      <div class="split" id="edges"></div>
+    </section>
+
+    <section class="split">
+      <div>
+        <h2>How the two widths relate</h2>
+        <p>A 20 MHz channel has a 1.0 MHz guard on each side and 100 resource blocks across 18.0 MHz. Ten GSM carriers sit entirely in those guards: 561–565 on the low side and 656–660 on the high side. The resource blocks themselves cover ARFCN 566–655.</p>
+        <p style="margin-top:10px">A 10 MHz channel, same center, keeps the middle 10 MHz and drops 5 MHz from each side. Its guards are only 0.5 MHz, so they hold ARFCN 586–587 and 634–635. ARFCN 588 and 633 cross the first and last resource blocks. The carriers that were in the 20 MHz guard are outside this narrower channel.</p>
+      </div>
+      <div class="panel" id="ranges"></div>
+    </section>
+
+    <section>
+      <h2>ARFCN map, 552 to 667</h2>
+      <p class="note" style="margin: 0 0 10px">Each row is one 200 kHz GSM carrier. “Inside LTE PRBs” means that carrier overlaps the LTE resource blocks. This is a geometry map, not a list of carriers on air.</p>
+      <div class="mapwrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="num">ARFCN</th>
+              <th class="num">DL MHz</th>
+              <th class="num">UL MHz</th>
+              <th>20 MHz</th>
+              <th>10 MHz</th>
+            </tr>
+          </thead>
+          <tbody id="map"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <p class="foot">Downlink center = 1805 + 0.1 × (1399 − 1200). GSM downlink center = 1805.2 + 0.2 × (ARFCN − 512), occupying ±100 kHz. Channel edges are the center ± half the channel bandwidth. Resource blocks are 100 × 180 kHz at 20 MHz and 50 × 180 kHz at 10 MHz, centered on 1824.9 MHz. Uplink = downlink − 95 MHz.</p>
+  </main>
+  <script>
+    const CF = 1824.9;
+    const UL = 95;
+    const FROM = 552;
+    const TO = 667;
+
+    function gsmCenter(n) { return 1805.2 + 0.2 * (n - 512); }
+    function carrier(n) {
+      const c = gsmCenter(n);
+      return { n, c, low: c - 0.1, high: c + 0.1, ul: c - UL };
+    }
+    function limits(bw) {
+      const half = bw / 2;
+      const prbs = bw === 20 ? 100 : 50;
+      const occ = prbs * 0.18;
+      return { chL: CF - half, chH: CF + half, prbL: CF - occ / 2, prbH: CF + occ / 2, prbs, occ, guard: (bw - occ) / 2 };
+    }
+    function zone(n, bw) {
+      const g = carrier(n);
+      const L = limits(bw);
+      if (g.high <= L.chL + 1e-6 || g.low >= L.chH - 1e-6) return "outside";
+      const onPrb = g.high > L.prbL + 1e-6 && g.low < L.prbH - 1e-6;
+      const onGuard = g.low < L.prbL - 1e-6 || g.high > L.prbH + 1e-6;
+      if (onPrb && onGuard) return "edge";
+      if (onPrb) return "prb";
+      return "guard";
+    }
+    function place(n, bw) {
+      const z = zone(n, bw);
+      const low = gsmCenter(n) < CF;
+      if (z === "outside") return low ? "Outside, low" : "Outside, high";
+      if (z === "guard") return low ? "Lower guard" : "Upper guard";
+      if (z === "edge") return low ? "Straddles first PRBs" : "Straddles last PRBs";
+      return "Inside LTE PRBs";
+    }
+    function mhz(v) { return v.toFixed(1); }
+    function list(bw, kind) {
+      const out = [];
+      for (let n = FROM; n <= TO; n++) if (zone(n, bw) === kind) out.push(n);
+      return out;
+    }
+    const all = [];
+    for (let n = FROM; n <= TO; n++) all.push(n);
+    const g20 = list(20, "guard");
+    const p20 = list(20, "prb");
+    const g10 = list(10, "guard");
+    const e10 = list(10, "edge");
+    const p10 = list(10, "prb");
+    const L20 = limits(20);
+    const L10 = limits(10);
+
+    document.getElementById("stats").innerHTML = [
+      ["1824.9", "DL center, MHz"],
+      ["100 / 50", "Resource blocks, 20 / 10 MHz"],
+      [g20.length, "GSM carriers in the 20 MHz guard"],
+      [g10.length + " + " + e10.length, "10 MHz guard + edge carriers"]
+    ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+
+    document.getElementById("ranges").innerHTML = `
+      <h3>Range check</h3>
+      <p>20 MHz resource blocks: ARFCN ${p20[0]}–${p20[p20.length - 1]} (${p20.length} carriers)</p>
+      <p>20 MHz guard: ${g20.slice(0, 5).join(", ")} and ${g20.slice(5).join(", ")}</p>
+      <p>10 MHz resource blocks, fully inside: ARFCN ${p10[0]}–${p10[p10.length - 1]} (${p10.length} carriers)</p>
+      <p>10 MHz guard: ${g10.join(", ")}</p>
+      <p>10 MHz edge: ${e10.join(", ")}</p>
+      <p>Uplink 20 MHz: ${mhz(L20.chL - UL)}–${mhz(L20.chH - UL)} MHz</p>
+      <p>Uplink 10 MHz: ${mhz(L10.chL - UL)}–${mhz(L10.chH - UL)} MHz</p>`;
+
+    document.getElementById("mix").innerHTML = [20, 10].map((bw) => {
+      const L = limits(bw);
+      return `<div class="panel">
+        <h3>${bw} MHz channel, ${mhz(L.chL)}–${mhz(L.chH)} MHz</h3>
+        <svg viewBox="0 0 360 28" height="28" aria-hidden="true">
+          ${slab(0, 4, 360 * (L.guard / bw), 16, "var(--amber)", "var(--amber-deep)")}
+          ${slab(360 * (L.guard / bw), 4, 360 * (L.occ / bw), 16, "var(--blue)", "var(--blue-deep)")}
+          ${slab(360 * ((L.guard + L.occ) / bw), 4, 360 * (L.guard / bw), 16, "var(--amber)", "var(--amber-deep)")}
+        </svg>
+        <p class="note" style="margin-top:8px">${mhz(L.guard)} MHz guard · ${L.prbs} resource blocks · ${mhz(L.occ)} MHz · ${mhz(L.guard)} MHz guard. Resource blocks ${mhz(L.prbL)}–${mhz(L.prbH)} MHz.</p>
+      </div>`;
+    }).join("");
+
+    const edges = [
+      ["Low edge, 20 MHz", 1814.2, 1817.2, 20],
+      ["High edge, 20 MHz", 1832.6, 1835.6, 20],
+      ["Low edge, 10 MHz", 1819.2, 1821.4, 10],
+      ["High edge, 10 MHz", 1828.4, 1830.6, 10]
+    ];
+    document.getElementById("edges").innerHTML = edges.map(([title, f0, f1, bw]) =>
+      `<div class="panel"><h3>${title}</h3><div class="scroll">${edgeSvg(title, f0, f1, bw)}</div></div>`
+    ).join("");
+
+    document.getElementById("map").innerHTML = all.map((n) => {
+      const g = carrier(n);
+      return `<tr>
+        <td class="num">${n}</td>
+        <td class="num">${mhz(g.c)}</td>
+        <td class="num">${mhz(g.ul)}</td>
+        <td>${place(n, 20)}</td>
+        <td>${place(n, 10)}</td>
+      </tr>`;
+    }).join("");
+
+    const allowed = { both: true, "20": true, "10": true };
+    let view = allowed[location.hash.slice(1)] ? location.hash.slice(1) : "both";
+    function paint() {
+      document.getElementById("overview").innerHTML = overviewSvg(view);
+      document.querySelectorAll(".toolbar button").forEach((b) => {
+        b.setAttribute("aria-pressed", b.dataset.view === view ? "true" : "false");
+      });
+    }
+    document.querySelector(".toolbar").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button");
+      if (!btn) return;
+      view = btn.dataset.view;
+      history.replaceState(null, "", "#" + view);
+      paint();
+    });
+    window.addEventListener("hashchange", () => {
+      const next = location.hash.slice(1);
+      if (!allowed[next] || next === view) return;
+      view = next;
+      paint();
+    });
+    paint();
+
+    function fillFor(z) {
+      if (z === "prb") return ["var(--blue)", "var(--blue-deep)"];
+      if (z === "guard") return ["var(--amber)", "var(--amber-deep)"];
+      if (z === "edge") return ["var(--gold)", "var(--gold-deep)"];
+      return ["var(--outside)", "var(--outside-deep)"];
+    }
+    function slab(x, y, w, h, face, lip) {
+      if (w <= 0) return "";
+      return `<rect x="${x}" y="${y + h}" width="${w}" height="5" fill="${lip}"></rect>
+              <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${face}"></rect>`;
+    }
+    function overviewSvg(which) {
+      const f0 = 1812, f1 = 1838, width = 980, pad = 8;
+      const X = (f) => pad + ((f - f0) / (f1 - f0)) * (width - 16);
+      const show20 = which !== "10";
+      const show10 = which !== "20";
+      let y = 28;
+      const parts = [];
+      for (let f = 1812; f <= 1838; f += 2) {
+        parts.push(`<line x1="${X(f)}" y1="20" x2="${X(f)}" y2="320" stroke="#e4dfd4"></line>`);
+        parts.push(`<text x="${X(f)}" y="14" text-anchor="middle" fill="#5c6775" font-size="11">${f}</text>`);
+      }
+      function band(bw, y0) {
+        const L = limits(bw);
+        const [af, al] = fillFor("guard");
+        const [bf, bl] = fillFor("prb");
+        return `<text x="${pad}" y="${y0 - 2}" fill="#5c6775" font-size="11">${bw} MHz channel</text>
+          ${slab(X(L.chL), y0, X(L.prbL) - X(L.chL), 20, af, al)}
+          ${slab(X(L.prbL), y0, X(L.prbH) - X(L.prbL), 20, bf, bl)}
+          ${slab(X(L.prbH), y0, X(L.chH) - X(L.prbH), 20, af, al)}
+          <text x="${X(CF)}" y="${y0 + 14}" text-anchor="middle" fill="#fffdf8" font-size="12">${bw} MHz</text>`;
+      }
+      function bricks(bw, y0) {
+        let s = `<text x="${pad}" y="${y0 - 2}" fill="#5c6775" font-size="11">GSM against ${bw} MHz</text>`;
+        for (const n of all) {
+          const g = carrier(n);
+          if (g.high < f0 || g.low > f1) continue;
+          const [face, lip] = fillFor(zone(n, bw));
+          const x = X(g.low);
+          const w = Math.max(1.2, X(g.high) - X(g.low) - 0.6);
+          s += `<g><title>ARFCN ${n}, ${mhz(g.c)} MHz, ${place(n, bw)}</title>${slab(x, y0, w, 12, face, lip)}</g>`;
+        }
+        return s;
+      }
+      if (show20) { parts.push(band(20, y)); y += 46; parts.push(bricks(20, y)); y += 40; }
+      if (show10) { parts.push(band(10, y)); y += 46; parts.push(bricks(10, y)); y += 36; }
+      return `<svg viewBox="0 0 ${width} ${y}" role="img" aria-label="Downlink spectrum at EARFCN 1399">${parts.join("")}</svg>`;
+    }
+    function edgeSvg(title, f0, f1, bw) {
+      const width = 520, pad = 36;
+      const X = (f) => pad + ((f - f0) / (f1 - f0)) * (width - pad - 10);
+      const L = limits(bw);
+      const marks = [L.chL, L.prbL, L.prbH, L.chH].filter((f) => f >= f0 && f <= f1);
+      let marksSvg = "";
+      marks.forEach((f) => {
+        marksSvg += `<line x1="${X(f)}" y1="18" x2="${X(f)}" y2="70" stroke="#5c6775" stroke-dasharray="3 3"></line>`;
+        marksSvg += `<text x="${X(f)}" y="14" text-anchor="middle" fill="#5c6775" font-size="10">${mhz(f)}</text>`;
+      });
+      const [gf, gl] = fillFor("guard");
+      const [pf, pl] = fillFor("prb");
+      let band = "";
+      if (L.chH > f0 && L.chL < f1) {
+        const a = Math.max(L.chL, f0), b = Math.min(L.chH, f1);
+        band += slab(X(a), 28, X(b) - X(a), 16, gf, gl);
+      }
+      if (L.prbH > f0 && L.prbL < f1) {
+        const a = Math.max(L.prbL, f0), b = Math.min(L.prbH, f1);
+        band += slab(X(a), 28, Math.max(0, X(b) - X(a)), 16, pf, pl);
+      }
+      let bricks = "";
+      for (let n = FROM; n <= TO; n++) {
+        const c = gsmCenter(n);
+        if (c < f0 || c > f1) continue;
+        const g = carrier(n);
+        const [face, lip] = fillFor(zone(n, bw));
+        const labelY = n % 2 === 0 ? 78 : 96;
+        bricks += `<g><title>ARFCN ${n}, ${mhz(g.c)} MHz, ${place(n, bw)}</title>
+          ${slab(X(g.low), 52, Math.max(2, X(g.high) - X(g.low) - 1), 12, face, lip)}
+          <text x="${X(g.c)}" y="${labelY}" text-anchor="middle" fill="#1b2430" font-size="10">${n}</text></g>`;
+      }
+      return `<svg viewBox="0 0 ${width} 112" role="img" aria-label="${title}">${marksSvg}${band}${bricks}</svg>`;
+    }
+  </script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Custom spectrum map</title>
+  <title>LTE PRB and GSM carrier map</title>
   <style>
     :root {
       --ink: #1c2430;
@@ -103,8 +103,8 @@
 <body>
   <header>
     <p class="kicker">LTE resource blocks, then GSM carriers on the same axis</p>
-    <h1>Custom spectrum map</h1>
-    <p class="lede">Set the band, the bandwidth in MHz, and the center frequency yourself. The map uses only those three values. The first chart is the LTE carrier, PRB by PRB. The second chart is the GSM carriers aligned under those PRBs.</p>
+    <h1>LTE PRB and GSM carrier map</h1>
+    <p class="lede">Choose a band, a bandwidth, or a center frequency. Any one or two of those is enough: the map fills in the rest and redraws. The first chart is the LTE carrier, PRB by PRB. The second chart is the GSM carriers aligned under those PRBs.</p>
   </header>
   <main>
     <section class="controls">
@@ -112,8 +112,8 @@
         <select id="band">
           <option value="b20">800 MHz · Band 20</option>
           <option value="b5">850 MHz · Band 5</option>
-          <option value="b8">900 MHz · Band 8</option>
-          <option value="b3" selected>1800 MHz · Band 3</option>
+          <option value="b8" selected>900 MHz · Band 8</option>
+          <option value="b3">1800 MHz · Band 3</option>
           <option value="b2">1900 MHz · Band 2</option>
           <option value="b1">2100 MHz · Band 1</option>
           <option value="b40">2300 MHz · Band 40</option>
@@ -126,17 +126,17 @@
         <select id="bw">
           <option value="1.4">1.4 MHz</option>
           <option value="3">3 MHz</option>
-          <option value="5">5 MHz</option>
+          <option value="5" selected>5 MHz</option>
           <option value="10">10 MHz</option>
           <option value="15">15 MHz</option>
-          <option value="20" selected>20 MHz</option>
+          <option value="20">20 MHz</option>
         </select>
       </label>
       <label>Center frequency, MHz
-        <input id="center" type="number" step="0.1" placeholder="Type center frequency">
+        <input id="center" type="number" step="0.1" value="949">
       </label>
-      <label>EARFCN, calculated
-        <input id="earfcn" type="number" step="1" readonly>
+      <label>EARFCN
+        <input id="earfcn" type="number" step="1" value="3690">
       </label>
       <div class="dir">
         <button type="button" id="dl" aria-pressed="true">Downlink</button>
@@ -199,7 +199,7 @@
       b41: { name: "2600 MHz Band 41", dlLow: 2496, earfcn0: 39650, earfcn1: 41589, duplex: 0, tdd: true, bw: 20, center: 2620.2, gsm: null }
     };
     const PRBS = { "1.4": 6, "3": 15, "5": 25, "10": 50, "15": 75, "20": 100 };
-    const state = { band: "b3", bw: 20, dlCenter: null, link: "dl" };
+    const state = { band: "b8", bw: 5, dlCenter: 949, link: "dl" };
 
     function band() { return BANDS[state.band]; }
     function earfcnOf(dlCenter) {
@@ -282,43 +282,32 @@
 
     function syncFields(source) {
       const b = band();
+      if (source === "band") {
+        state.bw = b.bw;
+        state.dlCenter = b.center;
+      }
+      if (source === "earfcn") {
+        let n = Number(document.getElementById("earfcn").value);
+        if (!Number.isFinite(n)) n = earfcnOf(b.center);
+        n = Math.min(b.earfcn1, Math.max(b.earfcn0, Math.round(n)));
+        state.dlCenter = dlCenterOf(n);
+      }
       if (source === "center") {
-        const raw = document.getElementById("center").value.trim();
-        if (raw === "") state.dlCenter = null;
-        else {
-          const typed = Number(raw);
-          if (Number.isFinite(typed)) state.dlCenter = state.link === "dl" || b.tdd ? typed : typed + b.duplex;
-        }
+        let typed = Number(document.getElementById("center").value);
+        if (!Number.isFinite(typed)) typed = shownCenter();
+        state.dlCenter = state.link === "dl" || b.tdd ? typed : typed + b.duplex;
       }
       if (source === "bw") state.bw = Number(document.getElementById("bw").value);
       document.getElementById("band").value = state.band;
       document.getElementById("bw").value = String(state.bw);
-      if (state.dlCenter == null) {
-        document.getElementById("earfcn").value = "";
-      } else {
-        document.getElementById("center").value = mhz(shownCenter());
-        document.getElementById("earfcn").value = String(earfcnOf(state.dlCenter));
-      }
+      document.getElementById("center").value = mhz(shownCenter());
+      document.getElementById("earfcn").value = String(earfcnOf(state.dlCenter));
       document.getElementById("dl").setAttribute("aria-pressed", state.link === "dl" ? "true" : "false");
       document.getElementById("ul").setAttribute("aria-pressed", state.link === "ul" ? "true" : "false");
     }
 
     function render() {
       const b = band();
-      if (state.dlCenter == null) {
-        document.getElementById("readout").innerHTML = [
-          [b.name, "Frequency band"],
-          [state.bw + " MHz", "Bandwidth"],
-          ["—", "Center frequency"],
-          ["—", "EARFCN"]
-        ].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join("");
-        document.getElementById("verdict").innerHTML = "<strong>Enter a center frequency.</strong><p>The map draws from the band, the bandwidth, and the center frequency you set.</p>";
-        document.getElementById("lte-chart").innerHTML = "";
-        document.getElementById("gsm-chart").innerHTML = "";
-        document.getElementById("rows").innerHTML = "";
-        document.getElementById("table-note").textContent = "Enter a center frequency to list the PRBs.";
-        return;
-      }
       const L = lte();
       const gsm = gsmCarriers().map((g) => Object.assign(g, { rel: classify(g, L) }));
       const inView = gsm.filter((g) => g.hi >= L.chL - 1.2 && g.lo <= L.chH + 1.2);
@@ -433,12 +422,12 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "spectrum-map-custom.html";
+      a.download = "lte-prb-gsm-map.html";
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      status.textContent = "Saved spectrum-map-custom.html";
+      status.textContent = "Saved lte-prb-gsm-map.html";
     }
 
     document.getElementById("band").addEventListener("change", () => {
@@ -447,23 +436,12 @@
       render();
     });
     document.getElementById("bw").addEventListener("change", () => { syncFields("bw"); render(); });
-    document.getElementById("center").addEventListener("input", () => { syncFields("center"); render(); });
     document.getElementById("center").addEventListener("change", () => { syncFields("center"); render(); });
-    document.getElementById("dl").addEventListener("click", () => {
-      const typed = document.getElementById("center").value;
-      state.link = "dl";
-      if (state.dlCenter != null) document.getElementById("center").value = mhz(state.dlCenter);
-      syncFields("dl");
-      render();
-    });
-    document.getElementById("ul").addEventListener("click", () => {
-      state.link = "ul";
-      if (state.dlCenter != null) document.getElementById("center").value = mhz(shownCenter());
-      syncFields("ul");
-      render();
-    });
+    document.getElementById("earfcn").addEventListener("change", () => { syncFields("earfcn"); render(); });
+    document.getElementById("dl").addEventListener("click", () => { state.link = "dl"; syncFields("link"); render(); });
+    document.getElementById("ul").addEventListener("click", () => { state.link = "ul"; syncFields("link"); render(); });
     document.getElementById("download").addEventListener("click", () => { saveMap(); });
-    syncFields("load");
+    syncFields("band");
     render();
   </script>
 </body>

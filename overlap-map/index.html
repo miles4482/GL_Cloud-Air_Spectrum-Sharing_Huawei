@@ -131,7 +131,8 @@
       </div>
       <div class="group">
         <span>File</span>
-        <a class="download" id="download" download="gsm-lte-overlap-map.html" href="#">Download this map</a>
+        <button type="button" class="download" id="download">Download this map</button>
+        <span class="note" id="download-status"></span>
       </div>
     </section>
 
@@ -304,11 +305,31 @@
         const value = b.dataset[group];
         b.setAttribute("aria-pressed", state[group] === value ? "true" : "false");
       });
-      const blob = new Blob([document.documentElement.outerHTML], { type: "text/html" });
-      const link = document.getElementById("download");
-      if (link.dataset.url) URL.revokeObjectURL(link.dataset.url);
-      link.dataset.url = URL.createObjectURL(blob);
-      link.href = link.dataset.url;
+    }
+
+    async function saveMap() {
+      const status = document.getElementById("download-status");
+      status.textContent = "Preparing file…";
+      let html = "";
+      try {
+        const res = await fetch(location.pathname || "/", { cache: "no-store" });
+        html = await res.text();
+      } catch (err) {
+        html = "";
+      }
+      if (!html.includes("<html")) {
+        html = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+      }
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "gsm-lte-overlap-map.html";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      status.textContent = "Saved gsm-lte-overlap-map.html";
     }
 
     function chartHtml(rows) {
@@ -383,9 +404,11 @@
     function writeHash() {
       history.replaceState(null, "", "#" + [state.band, state.link, state.raster, state.rows].join("-"));
     }
+    document.getElementById("download").addEventListener("click", () => { saveMap(); });
     document.querySelector("main").addEventListener("click", (ev) => {
       const btn = ev.target.closest("button");
       if (!btn) return;
+      if (btn.id === "download") return;
       const group = btn.parentElement.dataset.group;
       if (!group) return;
       state[group] = btn.dataset[group];

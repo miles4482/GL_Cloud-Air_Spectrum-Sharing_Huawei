@@ -21,6 +21,7 @@
       --hit-deep: #7c2424;
       --touch: #c6a15a;
       --touch-deep: #8a6c2c;
+      --focus: #1c2430;
     }
     * { box-sizing: border-box; }
     body {
@@ -46,9 +47,9 @@
     h1 { margin: 4px 0 6px; font-size: 28px; letter-spacing: -0.03em; }
     h2 { margin: 0 0 8px; font-size: 18px; }
     p { margin: 0; }
-    .lede { max-width: 82ch; color: var(--muted); }
+    .lede { max-width: 86ch; color: var(--muted); }
     main { padding-top: 16px; padding-bottom: 48px; display: grid; gap: 14px; }
-    .controls, .readout, .panel, .verdict {
+    .controls, .readout, .panel, .verdict, .hovercard {
       background: var(--card);
       border: 1px solid var(--line);
       padding: 14px;
@@ -66,30 +67,36 @@
       border: 1px solid var(--line);
       padding: 7px 8px;
     }
-    button { cursor: pointer; }
+    button { cursor: pointer; max-width: 100%; }
     button[aria-pressed="true"] {
       background: var(--ink);
       color: var(--paper);
       border-color: var(--ink);
     }
+    button:disabled { opacity: 0.45; cursor: default; }
     .dir { display: flex; gap: 8px; align-items: end; }
     .readout {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
     }
-    .readout b { display: block; font-size: 22px; letter-spacing: -0.03em; }
+    .readout b { display: block; font-size: 20px; letter-spacing: -0.03em; overflow-wrap: anywhere; }
     .readout span { color: var(--muted); font-size: 13px; }
-    .verdict strong { display: block; font-size: 17px; margin-bottom: 4px; }
+    .verdict strong, .hovercard strong { display: block; font-size: 17px; margin-bottom: 4px; }
+    .hovercard { min-height: 74px; }
+    .hovercard p { color: var(--muted); }
     svg { display: block; width: 100%; height: auto; }
+    svg [data-kind] { cursor: pointer; }
+    svg .dim { opacity: 0.28; }
+    svg .on rect:first-of-type, svg .on rect:nth-of-type(2) { stroke: var(--focus); stroke-width: 1.4; }
     .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 13px; }
     .swatch { width: 12px; height: 12px; display: inline-block; margin-right: 6px; vertical-align: -1px; }
     table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
     th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
     th { color: var(--muted); font-size: 12px; letter-spacing: 0.03em; text-transform: uppercase; }
-    td.num, th.num { text-align: right; }
     tbody tr:nth-child(even) { background: #faf8f3; }
     tbody tr.hit { background: #f8e8e6; }
+    tbody tr.on { outline: 2px solid var(--ink); outline-offset: -2px; }
     .scroll { overflow: auto; max-height: 420px; border: 1px solid var(--line); }
     .scroll thead th { position: sticky; top: 0; background: #ece7de; }
     .note, .foot { color: var(--muted); font-size: 13px; }
@@ -97,6 +104,12 @@
     @media (max-width: 860px) {
       header, main { padding-left: 16px; padding-right: 16px; }
       .controls, .readout { grid-template-columns: 1fr 1fr; }
+      .readout b { font-size: 16px; }
+      .dir { flex-wrap: wrap; }
+    }
+    @media (max-width: 560px) {
+      .controls, .readout { grid-template-columns: 1fr; }
+      .dir button { flex: 1 1 auto; }
     }
   </style>
 </head>
@@ -104,7 +117,7 @@
   <header>
     <p class="kicker">LTE resource blocks, then GSM carriers on the same axis</p>
     <h1>LTE PRB and GSM carrier map</h1>
-    <p class="lede">Choose a band, a bandwidth, or a center frequency. Any one or two of those is enough: the map fills in the rest and redraws. The first chart is the LTE carrier, PRB by PRB. The second chart is the GSM carriers aligned under those PRBs.</p>
+    <p class="lede">Choose the band and the bandwidth, or type the start and end frequency in MHz. Center frequency, EARFCN, and the other fields update together. The first chart is the LTE carrier, PRB by PRB. The second chart places GSM ARFCNs under those PRBs. Hover or click a PRB or an ARFCN to read the overlap in kHz.</p>
   </header>
   <main>
     <section class="controls">
@@ -122,7 +135,7 @@
           <option value="b41">2600 MHz · Band 41</option>
         </select>
       </label>
-      <label>Bandwidth
+      <label>Bandwidth, MHz
         <select id="bw">
           <option value="1.4">1.4 MHz</option>
           <option value="3">3 MHz</option>
@@ -132,10 +145,16 @@
           <option value="20">20 MHz</option>
         </select>
       </label>
+      <label>Start frequency, MHz
+        <input id="start" type="number" step="0.1" value="946.5">
+      </label>
+      <label>End frequency, MHz
+        <input id="end" type="number" step="0.1" value="951.5">
+      </label>
       <label>Center frequency, MHz
         <input id="center" type="number" step="0.1" value="949">
       </label>
-      <label>EARFCN
+      <label>Downlink EARFCN
         <input id="earfcn" type="number" step="1" value="3690">
       </label>
       <div class="dir">
@@ -150,6 +169,7 @@
 
     <section class="readout" id="readout"></section>
     <section class="verdict" id="verdict"></section>
+    <section class="hovercard" id="hovercard"><strong>PRB and ARFCN readout</strong><p>Hover a PRB, a guard, or a GSM carrier. The frequency is shown in MHz and kHz, with the carriers that share that spectrum.</p></section>
 
     <section class="panel">
       <h2>1. LTE carrier, PRB by PRB</h2>
@@ -175,7 +195,7 @@
           <thead>
             <tr>
               <th>LTE part</th>
-              <th>Range, MHz</th>
+              <th>Range, MHz and kHz</th>
               <th>GSM ARFCN on this part</th>
             </tr>
           </thead>
@@ -183,7 +203,7 @@
         </table>
       </div>
     </section>
-    <p class="foot">LTE center follows the selected band EARFCN raster, 100 kHz steps. Channel edges are center ± bandwidth/2. Occupied bandwidth is the PRB count × 180 kHz, centered in the channel. The remainder is guard, split equally. A GSM carrier occupies its center ± 100 kHz. Hover a PRB or a GSM carrier to see the pair.</p>
+    <p class="foot">LTE center follows the selected band EARFCN raster, 100 kHz steps. Channel edges are center ± bandwidth/2. Occupied bandwidth is the PRB count × 180 kHz, centered in the channel. The remainder is guard, split equally. A GSM carrier occupies its center ± 100 kHz. A typed start and end use the nearest LTE bandwidth. A frequency outside the selected band moves to the band and to downlink or uplink that contain it.</p>
   </main>
   <script>
     const BANDS = {
@@ -199,7 +219,10 @@
       b41: { name: "2600 MHz Band 41", dlLow: 2496, earfcn0: 39650, earfcn1: 41589, duplex: 0, tdd: true, bw: 20, center: 2620.2, gsm: null }
     };
     const PRBS = { "1.4": 6, "3": 15, "5": 25, "10": 50, "15": 75, "20": 100 };
-    const state = { band: "b8", bw: 5, dlCenter: 949, link: "dl" };
+    const state = { band: "b8", bw: 5, dlCenter: 949, link: "dl", note: "" };
+    let chart = null;
+    let locked = null;
+    const edgeEdit = { start: false, end: false };
 
     function band() { return BANDS[state.band]; }
     function earfcnOf(dlCenter) {
@@ -279,34 +302,141 @@
       return Math.abs(r * 10 - Math.round(r * 10)) < 1e-6 ? r.toFixed(1) : r.toFixed(2);
     }
     function range(lo, hi) { return mhz(lo) + "–" + mhz(hi); }
-
+    function khz(v) { return String(Math.round(v * 1000)); }
+    function rangeKhz(lo, hi) { return range(lo, hi) + " MHz · " + khz(lo) + "–" + khz(hi) + " kHz"; }
+    function nearestBw(span) {
+      const options = [1.4, 3, 5, 10, 15, 20];
+      let best = options[0];
+      options.forEach((bw) => { if (Math.abs(bw - span) < Math.abs(best - span)) best = bw; });
+      return best;
+    }
+    function bandSpan(key, link) {
+      const b = BANDS[key];
+      const dlHigh = b.dlLow + 0.1 * (b.earfcn1 - b.earfcn0);
+      if (b.tdd || link === "dl") return { lo: b.dlLow, hi: dlHigh };
+      return { lo: b.dlLow - b.duplex, hi: dlHigh - b.duplex };
+    }
+    function snapDlCenter() {
+      const b = band();
+      let n = Math.round(b.earfcn0 + (state.dlCenter - b.dlLow) / 0.1);
+      n = Math.min(b.earfcn1, Math.max(b.earfcn0, n));
+      state.dlCenter = b.dlLow + 0.1 * (n - b.earfcn0);
+    }
+    function placeFrequency(freq) {
+      const beforeBand = state.band;
+      const beforeLink = state.link;
+      const order = [state.band].concat(Object.keys(BANDS).filter((key) => key !== state.band));
+      let placed = false;
+      for (const key of order) {
+        const dl = bandSpan(key, "dl");
+        if (freq >= dl.lo - 1e-9 && freq <= dl.hi + 1e-9) {
+          state.band = key;
+          state.link = "dl";
+          state.dlCenter = freq;
+          placed = true;
+          break;
+        }
+        if (!BANDS[key].tdd) {
+          const ul = bandSpan(key, "ul");
+          if (freq >= ul.lo - 1e-9 && freq <= ul.hi + 1e-9) {
+            state.band = key;
+            state.link = "ul";
+            state.dlCenter = freq + BANDS[key].duplex;
+            placed = true;
+            break;
+          }
+        }
+      }
+      if (!placed) {
+        const link = state.link === "ul" && !band().tdd ? "ul" : "dl";
+        const span = bandSpan(state.band, link);
+        const clamped = Math.min(span.hi, Math.max(span.lo, freq));
+        state.dlCenter = link === "dl" || band().tdd ? clamped : clamped + band().duplex;
+        state.note = mhz(freq) + " MHz is outside every band in this map. Center moved to " + mhz(clamped) + " MHz on " + band().name + ".";
+      } else if (state.band !== beforeBand || state.link !== beforeLink) {
+        state.note = mhz(freq) + " MHz is on " + band().name + " " + (state.link === "ul" && !band().tdd ? "uplink" : "downlink") + ".";
+      }
+      snapDlCenter();
+    }
     function syncFields(source) {
       const b = band();
+      if (source !== "edges" && source !== "center") state.note = "";
       if (source === "band") {
-        state.bw = b.bw;
         state.dlCenter = b.center;
+        state.link = "dl";
+        state.note = "";
       }
       if (source === "earfcn") {
         let n = Number(document.getElementById("earfcn").value);
         if (!Number.isFinite(n)) n = earfcnOf(b.center);
         n = Math.min(b.earfcn1, Math.max(b.earfcn0, Math.round(n)));
         state.dlCenter = dlCenterOf(n);
+        state.link = "dl";
+        state.note = "";
       }
       if (source === "center") {
-        let typed = Number(document.getElementById("center").value);
-        if (!Number.isFinite(typed)) typed = shownCenter();
-        state.dlCenter = state.link === "dl" || b.tdd ? typed : typed + b.duplex;
+        state.note = "";
+        const typed = Number(document.getElementById("center").value);
+        if (Number.isFinite(typed)) placeFrequency(typed);
       }
-      if (source === "bw") state.bw = Number(document.getElementById("bw").value);
+      if (source === "bw") {
+        state.bw = Number(document.getElementById("bw").value);
+        state.note = "";
+      }
+      if (source === "startEdge" || source === "endEdge") {
+        state.note = "";
+        const bw = Number(state.bw);
+        const typed = Number(document.getElementById(source === "startEdge" ? "start" : "end").value);
+        if (Number.isFinite(typed)) {
+          const mid = source === "startEdge" ? typed + bw / 2 : typed - bw / 2;
+          placeFrequency(mid);
+        }
+      }
+      if (source === "edges") {
+        state.note = "";
+        const start = Number(document.getElementById("start").value);
+        const end = Number(document.getElementById("end").value);
+        if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+          const span = end - start;
+          const bw = nearestBw(span);
+          state.bw = bw;
+          const spanNote = Math.abs(span - bw) > 0.05
+            ? "Typed span " + mhz(span) + " MHz uses the nearest LTE bandwidth, " + bw + " MHz."
+            : "";
+          placeFrequency((start + end) / 2);
+          state.note = [spanNote, state.note].filter(Boolean).join(" ");
+        }
+      }
+      if (source === "link") {
+        if (band().tdd) state.link = "dl";
+        state.note = "";
+        snapDlCenter();
+      }
       document.getElementById("band").value = state.band;
       document.getElementById("bw").value = String(state.bw);
       document.getElementById("center").value = mhz(shownCenter());
+      document.getElementById("start").value = mhz(shownCenter() - Number(state.bw) / 2);
+      document.getElementById("end").value = mhz(shownCenter() + Number(state.bw) / 2);
       document.getElementById("earfcn").value = String(earfcnOf(state.dlCenter));
-      document.getElementById("dl").setAttribute("aria-pressed", state.link === "dl" ? "true" : "false");
-      document.getElementById("ul").setAttribute("aria-pressed", state.link === "ul" ? "true" : "false");
+      const tdd = band().tdd;
+      document.getElementById("dl").setAttribute("aria-pressed", state.link === "dl" || tdd ? "true" : "false");
+      document.getElementById("ul").setAttribute("aria-pressed", state.link === "ul" && !tdd ? "true" : "false");
+      document.getElementById("ul").disabled = tdd;
+    }
+
+    function gsmOn(gsm, lo, hi) {
+      return gsm.filter((g) => overlaps(g.lo, g.hi, lo, hi));
+    }
+    function partsOf(gsm, g, L, blocks) {
+      const names = [];
+      if (overlaps(g.lo, g.hi, L.chL, L.prbL)) names.push("lower guard");
+      blocks.forEach((prb) => { if (overlaps(g.lo, g.hi, prb.lo, prb.hi)) names.push("PRB " + prb.i); });
+      if (overlaps(g.lo, g.hi, L.prbH, L.chH)) names.push("upper guard");
+      return names;
     }
 
     function render() {
+      locked = null;
       const b = band();
       const L = lte();
       const gsm = gsmCarriers().map((g) => Object.assign(g, { rel: classify(g, L) }));
@@ -315,96 +445,126 @@
       const guardHits = gsm.filter((g) => g.rel === "guard");
       const blocks = prbsOf(L);
       const dir = state.link === "dl" || b.tdd ? "Downlink" : "Uplink";
+      chart = { L, blocks, gsm, inView, dir };
 
       document.getElementById("readout").innerHTML = [
         [b.name, "Frequency band"],
         [state.bw + " MHz", "Bandwidth"],
-        [mhz(shownCenter()) + " MHz", dir + " center frequency"],
-        [String(earfcnOf(state.dlCenter)), "EARFCN"]
+        [range(L.chL, L.chH) + " MHz · " + khz(L.chL) + "–" + khz(L.chH) + " kHz", dir + " start to end"],
+        [mhz(shownCenter()) + " MHz · EARFCN " + earfcnOf(state.dlCenter), dir + " center, downlink EARFCN"]
       ].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join("");
 
       let title = b.gsm
         ? (prbHits.length || guardHits.length ? "GSM carriers overlap this LTE carrier." : "No GSM carrier overlaps this LTE carrier.")
         : "This band has no GSM ARFCN raster.";
-      let detail = dir + " channel " + range(L.chL, L.chH) + " MHz. " + L.prbs + " PRBs occupy " + range(L.prbL, L.prbH) + " MHz. Guard " + mhz(L.guard) + " MHz on each side.";
+      let detail = dir + " channel " + rangeKhz(L.chL, L.chH) + ". " + L.prbs + " PRBs occupy " + rangeKhz(L.prbL, L.prbH) + ". Guard " + mhz(L.guard) + " MHz on each side.";
       if (b.gsm) detail += " " + prbHits.length + " GSM carriers overlap a PRB, and " + guardHits.length + " sit in a guard.";
       else detail += " The GSM chart stays empty because GSM is not defined on " + b.name + ".";
-      if (state.dlCenter < b.dlLow || state.dlCenter > b.dlLow + 0.1 * (b.earfcn1 - b.earfcn0)) {
-        detail += " The center is outside the " + b.name + " downlink raster.";
-      }
+      if (state.note) detail += " " + state.note;
       document.getElementById("verdict").innerHTML = "<strong>" + title + "</strong><p>" + detail + "</p>";
 
       const f0 = Math.min(L.chL, inView.length ? inView[0].lo : L.chL) - 0.4;
       const f1 = Math.max(L.chH, inView.length ? inView[inView.length - 1].hi : L.chH) + 0.4;
-      document.getElementById("lte-chart").innerHTML = lteSvg(L, blocks, f0, f1);
-      document.getElementById("gsm-chart").innerHTML = gsmSvg(L, inView, f0, f1, b.gsm);
+      document.getElementById("lte-chart").innerHTML = lteSvg(L, blocks, gsm, f0, f1);
+      document.getElementById("gsm-chart").innerHTML = gsmSvg(L, blocks, inView, f0, f1, b.gsm);
 
-      const gsmOn = (lo, hi) => gsm.filter((g) => overlaps(g.lo, g.hi, lo, hi)).map((g) => g.n);
-      const guardRow = (name, lo, hi) => {
-        const hits = gsmOn(lo, hi);
-        return `<tr class="${hits.length ? "hit" : ""}"><td>${name}</td><td>${range(lo, hi)}</td><td>${hits.length ? hits.join(", ") : "—"}</td></tr>`;
+      const guardRow = (name, key, lo, hi) => {
+        const hits = gsmOn(gsm, lo, hi);
+        return `<tr class="${hits.length ? "hit" : ""}" data-row="${key}"><td>${name}</td><td>${rangeKhz(lo, hi)}</td><td>${hits.length ? hits.map((g) => g.n).join(", ") : "—"}</td></tr>`;
       };
       document.getElementById("table-note").textContent = b.gsm
-        ? "Guard rows are included. A GSM carrier is listed when its 200 kHz span overlaps that guard or that 180 kHz PRB. A carrier that sits only in the guard does not appear on a PRB row."
+        ? "Guard rows are included. A GSM carrier is listed when its 200 kHz span overlaps that guard or that 180 kHz PRB. Hover a chart item to highlight the same row."
         : "No GSM carrier to align on this band.";
-      document.getElementById("rows").innerHTML = guardRow("Lower guard", L.chL, L.prbL) + blocks.map((prb) => {
-        const hits = gsmOn(prb.lo, prb.hi);
-        return `<tr class="${hits.length ? "hit" : ""}"><td>PRB ${prb.i}</td><td>${range(prb.lo, prb.hi)}</td><td>${hits.length ? hits.join(", ") : "—"}</td></tr>`;
-      }).join("") + guardRow("Upper guard", L.prbH, L.chH);
+      document.getElementById("rows").innerHTML = guardRow("Lower guard", "guard-low", L.chL, L.prbL) + blocks.map((prb) => {
+        const hits = gsmOn(gsm, prb.lo, prb.hi);
+        return `<tr class="${hits.length ? "hit" : ""}" data-row="prb-${prb.i}"><td>PRB ${prb.i}</td><td>${rangeKhz(prb.lo, prb.hi)}</td><td>${hits.length ? hits.map((g) => g.n).join(", ") : "—"}</td></tr>`;
+      }).join("") + guardRow("Upper guard", "guard-high", L.prbH, L.chH);
+      bindCharts();
+      clearHover(false);
     }
 
-    function axis(f0, f1, width, pad) {
-      const X = (f) => pad + ((f - f0) / (f1 - f0)) * (width - pad - 12);
+    function axis(f0, f1, width, pad, labelY) {
+      const X = (f) => pad + ((f - f0) / (f1 - f0)) * (width - pad - 16);
       const span = f1 - f0;
       const step = span > 16 ? 2 : span > 8 ? 1 : 0.5;
       let svg = "";
-      for (let f = Math.ceil(f0 / step) * step; f <= f1 + 1e-9; f += step) {
-        svg += `<line x1="${X(f)}" y1="18" x2="${X(f)}" y2="118" stroke="#e4dfd4"></line>`;
-        svg += `<text x="${X(f)}" y="136" text-anchor="middle" fill="#5d6876" font-size="11">${mhz(f)}</text>`;
+      for (let f = Math.ceil((f0 - 1e-9) / step) * step; f <= f1 + 1e-9; f += step) {
+        svg += `<line x1="${X(f)}" y1="22" x2="${X(f)}" y2="${labelY - 16}" stroke="#e4dfd4"></line>`;
+        svg += `<text x="${X(f)}" y="${labelY}" text-anchor="middle" fill="#5d6876" font-size="11">${mhz(f)}</text>`;
+        svg += `<text x="${X(f)}" y="${labelY + 12}" text-anchor="middle" fill="#8a8174" font-size="9">${khz(f)}</text>`;
       }
       return { X, svg };
     }
-    function lteSvg(L, blocks, f0, f1) {
-      const width = 980, pad = 24, height = 150;
-      const ax = axis(f0, f1, width, pad);
+    function prbPx(blocks, f0, f1) {
+      const width = 1100, pad = 28;
+      const scale = (width - pad - 16) / (f1 - f0);
+      return blocks.length ? (blocks[0].hi - blocks[0].lo) * scale : 20;
+    }
+    function markLabel(x, y, text, fill, rotate) {
+      if (!rotate) return `<text x="${x}" y="${y}" text-anchor="middle" fill="${fill}" font-size="8">${text}</text>`;
+      return `<text x="${x}" y="${y}" text-anchor="end" fill="${fill}" font-size="8" transform="rotate(-65 ${x} ${y})">${text}</text>`;
+    }
+    function lteSvg(L, blocks, gsm, f0, f1) {
+      const width = 1100, pad = 28;
+      const rotate = prbPx(blocks, f0, f1) < 18;
+      const height = rotate ? 214 : 184;
+      const ax = axis(f0, f1, width, pad, rotate ? 186 : 156);
       let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="LTE PRB map">${ax.svg}`;
-      svg += slab(ax.X(L.chL), 36, ax.X(L.prbL) - ax.X(L.chL), 28, "var(--guard)", "var(--guard-deep)");
-      svg += slab(ax.X(L.prbH), 36, ax.X(L.chH) - ax.X(L.prbH), 28, "var(--guard)", "var(--guard-deep)");
+      const lowW = Math.max(0, ax.X(L.prbL) - ax.X(L.chL));
+      const highW = Math.max(0, ax.X(L.chH) - ax.X(L.prbH));
+      svg += `<g data-kind="guard" data-id="low"><title>Lower guard, ${rangeKhz(L.chL, L.prbL)}</title>${slab(ax.X(L.chL), 48, lowW, 30, "var(--guard)", "var(--guard-deep)")}</g>`;
+      svg += `<g data-kind="guard" data-id="high"><title>Upper guard, ${rangeKhz(L.prbH, L.chH)}</title>${slab(ax.X(L.prbH), 48, highW, 30, "var(--guard)", "var(--guard-deep)")}</g>`;
       blocks.forEach((prb) => {
         const x = ax.X(prb.lo);
         const w = Math.max(1, ax.X(prb.hi) - ax.X(prb.lo) - 0.4);
-        svg += `<g><title>PRB ${prb.i}, ${range(prb.lo, prb.hi)} MHz</title>${slab(x, 36, w, 28, "var(--lte)", "var(--lte-deep)")}</g>`;
-        if (L.prbs <= 25 || prb.i % 5 === 0) {
-          svg += `<text x="${(ax.X(prb.lo) + ax.X(prb.hi)) / 2}" y="84" text-anchor="middle" fill="#1c2430" font-size="9">${prb.i}</text>`;
+        const hits = gsmOn(gsm, prb.lo, prb.hi).map((g) => g.n).join(", ") || "none";
+        svg += `<g data-kind="prb" data-id="${prb.i}"><title>PRB ${prb.i}, ${rangeKhz(prb.lo, prb.hi)}, ARFCN ${hits}</title>${slab(x, 48, w, 30, "var(--lte)", "var(--lte-deep)")}</g>`;
+        const px = ax.X(prb.hi) - ax.X(prb.lo);
+        if (rotate || px >= 11 || prb.i % 5 === 0) {
+          svg += markLabel((ax.X(prb.lo) + ax.X(prb.hi)) / 2, rotate ? 128 : 100, "P" + prb.i, "#1c2430", rotate);
         }
       });
-      svg += `<text x="${ax.X(L.cf)}" y="28" text-anchor="middle" fill="#1c2430" font-size="12">Center ${mhz(L.cf)} MHz</text>`;
-      svg += `<text x="${ax.X(L.chL)}" y="104" text-anchor="middle" fill="#5d6876" font-size="10">${mhz(L.chL)}</text>`;
-      svg += `<text x="${ax.X(L.chH)}" y="104" text-anchor="middle" fill="#5d6876" font-size="10">${mhz(L.chH)}</text>`;
+      svg += `<text x="${ax.X(L.cf)}" y="36" text-anchor="middle" fill="#1c2430" font-size="12">Center ${mhz(L.cf)} MHz · ${khz(L.cf)} kHz</text>`;
+      svg += `<text x="${Math.max(pad, ax.X(L.chL) - 4)}" y="${rotate ? 150 : 118}" text-anchor="end" fill="#5d6876" font-size="10">${khz(L.chL)} kHz</text>`;
+      svg += `<text x="${Math.min(width - 8, ax.X(L.chH) + 4)}" y="${rotate ? 150 : 118}" text-anchor="start" fill="#5d6876" font-size="10">${khz(L.chH)} kHz</text>`;
+      svg += `<text x="${pad}" y="16" fill="#5d6876" font-size="10">PRB numbers sit under the blocks. Hover a PRB to read its start and end in kHz.</text>`;
+      svg += `<line class="cursor" x1="0" y1="22" x2="0" y2="${rotate ? 156 : 128}" stroke="#1c2430" stroke-width="1" opacity="0"></line>`;
       svg += "</svg>";
       return svg;
     }
-    function gsmSvg(L, rows, f0, f1, hasGsm) {
-      const width = 980, pad = 24, height = 150;
-      const ax = axis(f0, f1, width, pad);
-      let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="GSM carrier map">${ax.svg}`;
-      svg += `<line x1="${ax.X(L.chL)}" y1="22" x2="${ax.X(L.chL)}" y2="112" stroke="#5d6876" stroke-dasharray="3 3"></line>`;
-      svg += `<line x1="${ax.X(L.prbL)}" y1="22" x2="${ax.X(L.prbL)}" y2="112" stroke="#5d6876" stroke-dasharray="3 3"></line>`;
-      svg += `<line x1="${ax.X(L.prbH)}" y1="22" x2="${ax.X(L.prbH)}" y2="112" stroke="#5d6876" stroke-dasharray="3 3"></line>`;
-      svg += `<line x1="${ax.X(L.chH)}" y1="22" x2="${ax.X(L.chH)}" y2="112" stroke="#5d6876" stroke-dasharray="3 3"></line>`;
+    function gsmSvg(L, blocks, rows, f0, f1, hasGsm) {
+      const width = 1100, pad = 28;
+      const rotate = prbPx(blocks, f0, f1) < 18;
+      const height = rotate ? 236 : 192;
+      const ax = axis(f0, f1, width, pad, rotate ? 208 : 164);
+      let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="GSM carrier map aligned to PRBs">${ax.svg}`;
+      blocks.forEach((prb) => {
+        svg += `<line x1="${ax.X(prb.lo)}" y1="24" x2="${ax.X(prb.lo)}" y2="${rotate ? 168 : 136}" stroke="#e7e1d6"></line>`;
+        const px = ax.X(prb.hi) - ax.X(prb.lo);
+        if (rotate || px >= 11 || prb.i % 5 === 0) {
+          svg += markLabel((ax.X(prb.lo) + ax.X(prb.hi)) / 2, rotate ? 40 : 36, "P" + prb.i, "#2c6f9a", rotate);
+        }
+      });
+      svg += `<line x1="${ax.X(L.chL)}" y1="24" x2="${ax.X(L.chL)}" y2="${rotate ? 168 : 136}" stroke="#5d6876" stroke-dasharray="3 3"></line>`;
+      svg += `<line x1="${ax.X(L.prbL)}" y1="24" x2="${ax.X(L.prbL)}" y2="${rotate ? 168 : 136}" stroke="#5d6876" stroke-dasharray="3 3"></line>`;
+      svg += `<line x1="${ax.X(L.prbH)}" y1="24" x2="${ax.X(L.prbH)}" y2="${rotate ? 168 : 136}" stroke="#5d6876" stroke-dasharray="3 3"></line>`;
+      svg += `<line x1="${ax.X(L.chH)}" y1="24" x2="${ax.X(L.chH)}" y2="${rotate ? 168 : 136}" stroke="#5d6876" stroke-dasharray="3 3"></line>`;
       if (!hasGsm) {
-        svg += `<text x="${width / 2}" y="70" text-anchor="middle" fill="#5d6876" font-size="13">No GSM ARFCN raster on this band</text>`;
+        svg += `<text x="${width / 2}" y="96" text-anchor="middle" fill="#5d6876" font-size="13">No GSM ARFCN raster on this band</text>`;
       }
       rows.forEach((g) => {
         const colors = g.rel === "prb" || g.rel === "guard" ? ["var(--hit)", "var(--hit-deep)"] : g.rel === "touch" ? ["var(--touch)", "var(--touch-deep)"] : ["var(--gsm)", "var(--gsm-deep)"];
         const x = ax.X(g.lo);
         const w = Math.max(2, ax.X(g.hi) - ax.X(g.lo) - 0.6);
-        svg += `<g><title>ARFCN ${g.n}, ${mhz(g.c)} MHz</title>${slab(x, 40, w, 22, colors[0], colors[1])}</g>`;
-        if (rows.length <= 28 || g.n === rows[0].n || g.n === rows[rows.length - 1].n || g.n % 5 === 0) {
-          const y = g.n % 2 === 0 ? 86 : 100;
+        svg += `<g data-kind="gsm" data-id="${g.n}"><title>ARFCN ${g.n}, ${rangeKhz(g.lo, g.hi)}</title>${slab(x, rotate ? 92 : 58, w, 24, colors[0], colors[1])}</g>`;
+        const show = rows.length <= 28 || g.rel !== "clear" || g.n % 2 === 0;
+        if (show) {
+          const y = (rotate ? 140 : 108) + (g.n % 2 === 0 ? 0 : 14);
           svg += `<text x="${ax.X(g.c)}" y="${y}" text-anchor="middle" fill="#1c2430" font-size="9">${g.n}</text>`;
         }
       });
+      svg += `<text x="${pad}" y="16" fill="#5d6876" font-size="10">PRB marks sit above the GSM carriers. ARFCN numbers sit under the carriers. Hover an ARFCN to read its kHz and the PRBs it covers.</text>`;
+      svg += `<line class="cursor" x1="0" y1="24" x2="0" y2="${rotate ? 168 : 136}" stroke="#1c2430" stroke-width="1" opacity="0"></line>`;
       svg += "</svg>";
       return svg;
     }
@@ -412,6 +572,127 @@
       if (w <= 0) return "";
       return `<rect x="${x}" y="${y + h}" width="${w}" height="4" fill="${lip}"></rect><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${face}"></rect>`;
     }
+
+    function hoverText(kind, id) {
+      if (!chart) return "";
+      const { L, blocks, gsm } = chart;
+      if (kind === "prb") {
+        const prb = blocks[Number(id)];
+        const hits = gsmOn(gsm, prb.lo, prb.hi);
+        const arfcn = hits.length ? hits.map((g) => "ARFCN " + g.n + " (" + khz(g.lo) + "–" + khz(g.hi) + " kHz)").join(", ") : "no GSM carrier";
+        return ["PRB " + prb.i, rangeKhz(prb.lo, prb.hi) + ". Overlap: " + arfcn + "."];
+      }
+      if (kind === "guard") {
+        const low = id === "low";
+        const lo = low ? L.chL : L.prbH;
+        const hi = low ? L.prbL : L.chH;
+        const hits = gsmOn(gsm, lo, hi);
+        const arfcn = hits.length ? hits.map((g) => "ARFCN " + g.n + " (" + khz(g.lo) + "–" + khz(g.hi) + " kHz)").join(", ") : "no GSM carrier";
+        return [(low ? "Lower" : "Upper") + " guard", rangeKhz(lo, hi) + ". Overlap: " + arfcn + "."];
+      }
+      const g = gsm.find((item) => String(item.n) === String(id));
+      const parts = partsOf(gsm, g, L, blocks);
+      return ["ARFCN " + g.n, rangeKhz(g.lo, g.hi) + ". Center " + khz(g.c) + " kHz. On this LTE carrier: " + (parts.length ? parts.join(", ") : "clear of the channel") + "."];
+    }
+    function relatedRows(kind, id) {
+      if (!chart) return [];
+      if (kind === "prb") return ["prb-" + id];
+      if (kind === "guard") return [id === "low" ? "guard-low" : "guard-high"];
+      const g = chart.gsm.find((item) => String(item.n) === String(id));
+      const rows = [];
+      if (overlaps(g.lo, g.hi, chart.L.chL, chart.L.prbL)) rows.push("guard-low");
+      chart.blocks.forEach((prb) => { if (overlaps(g.lo, g.hi, prb.lo, prb.hi)) rows.push("prb-" + prb.i); });
+      if (overlaps(g.lo, g.hi, chart.L.prbH, chart.L.chH)) rows.push("guard-high");
+      return rows;
+    }
+    function relatedMarks(kind, id) {
+      const marks = [];
+      if (!chart) return marks;
+      if (kind === "gsm") {
+        marks.push(["gsm", String(id)]);
+        relatedRows(kind, id).forEach((row) => {
+          if (row === "guard-low") marks.push(["guard", "low"]);
+          else if (row === "guard-high") marks.push(["guard", "high"]);
+          else marks.push(["prb", row.slice(4)]);
+        });
+        return marks;
+      }
+      marks.push([kind, String(id)]);
+      const lo = kind === "prb" ? chart.blocks[Number(id)].lo : (id === "low" ? chart.L.chL : chart.L.prbH);
+      const hi = kind === "prb" ? chart.blocks[Number(id)].hi : (id === "low" ? chart.L.prbL : chart.L.chH);
+      gsmOn(chart.gsm, lo, hi).forEach((g) => marks.push(["gsm", String(g.n)]));
+      return marks;
+    }
+    function paintHover(kind, id) {
+      const marks = relatedMarks(kind, id);
+      document.querySelectorAll("svg [data-kind]").forEach((el) => {
+        const on = marks.some((mark) => mark[0] === el.dataset.kind && mark[1] === el.dataset.id);
+        el.classList.toggle("on", on);
+        el.classList.toggle("dim", !on);
+      });
+      const rows = relatedRows(kind, id);
+      document.querySelectorAll("#rows tr").forEach((tr) => tr.classList.toggle("on", rows.includes(tr.dataset.row)));
+      const text = hoverText(kind, id);
+      document.getElementById("hovercard").innerHTML = "<strong>" + text[0] + "</strong><p>" + text[1] + "</p>";
+      const freq = kind === "gsm"
+        ? chart.gsm.find((g) => String(g.n) === String(id)).c
+        : kind === "prb"
+          ? (chart.blocks[Number(id)].lo + chart.blocks[Number(id)].hi) / 2
+          : (id === "low" ? (chart.L.chL + chart.L.prbL) / 2 : (chart.L.prbH + chart.L.chH) / 2);
+      document.querySelectorAll("svg").forEach((svg) => {
+        const width = 1100, pad = 28;
+        const f0 = Number(svg.dataset.f0);
+        const f1 = Number(svg.dataset.f1);
+        const x = pad + ((freq - f0) / (f1 - f0)) * (width - pad - 16);
+        const line = svg.querySelector(".cursor");
+        if (!line) return;
+        line.setAttribute("x1", x);
+        line.setAttribute("x2", x);
+        line.setAttribute("opacity", "0.8");
+      });
+    }
+    function clearHover(keepLock) {
+      if (keepLock && locked) {
+        paintHover(locked.kind, locked.id);
+        return;
+      }
+      if (!keepLock) locked = null;
+      document.querySelectorAll("svg [data-kind]").forEach((el) => el.classList.remove("on", "dim"));
+      document.querySelectorAll("#rows tr").forEach((tr) => tr.classList.remove("on"));
+      document.querySelectorAll("svg .cursor").forEach((line) => line.setAttribute("opacity", "0"));
+      document.getElementById("hovercard").innerHTML = "<strong>PRB and ARFCN readout</strong><p>Hover a PRB, a guard, or a GSM carrier. The frequency is shown in MHz and kHz, with the carriers that share that spectrum.</p>";
+    }
+    function bindCharts() {
+      document.querySelectorAll("#lte-chart svg, #gsm-chart svg").forEach((svg) => {
+        const L = chart.L;
+        const inView = chart.inView;
+        const f0 = Math.min(L.chL, inView.length ? inView[0].lo : L.chL) - 0.4;
+        const f1 = Math.max(L.chH, inView.length ? inView[inView.length - 1].hi : L.chH) + 0.4;
+        svg.dataset.f0 = String(f0);
+        svg.dataset.f1 = String(f1);
+      });
+      document.querySelectorAll("svg [data-kind]").forEach((el) => {
+        el.addEventListener("mouseenter", () => { if (!locked) paintHover(el.dataset.kind, el.dataset.id); });
+        el.addEventListener("mouseleave", () => { if (!locked) clearHover(true); });
+        el.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          locked = { kind: el.dataset.kind, id: el.dataset.id };
+          paintHover(locked.kind, locked.id);
+        });
+      });
+      document.querySelectorAll("#rows tr").forEach((tr) => {
+        tr.addEventListener("mouseenter", () => {
+          if (locked) return;
+          const row = tr.dataset.row;
+          if (row === "guard-low") paintHover("guard", "low");
+          else if (row === "guard-high") paintHover("guard", "high");
+          else paintHover("prb", row.slice(4));
+        });
+        tr.addEventListener("mouseleave", () => { if (!locked) clearHover(true); });
+      });
+    }
+    document.addEventListener("click", () => { locked = null; clearHover(false); });
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { locked = null; clearHover(false); } });
 
     async function saveMap() {
       const status = document.getElementById("download-status");
@@ -426,12 +707,12 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "lte-prb-gsm-map.html";
+      a.download = "lte-prb-gsm-map-interactive.html";
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      status.textContent = "Saved lte-prb-gsm-map.html";
+      status.textContent = "Saved lte-prb-gsm-map-interactive.html";
     }
 
     document.getElementById("band").addEventListener("change", () => {
@@ -441,10 +722,46 @@
     });
     document.getElementById("bw").addEventListener("change", () => { syncFields("bw"); render(); });
     document.getElementById("center").addEventListener("change", () => { syncFields("center"); render(); });
+    function commitEdges() {
+      if (edgeEdit.start && edgeEdit.end) {
+        edgeEdit.start = false;
+        edgeEdit.end = false;
+        syncFields("edges");
+        render();
+        return;
+      }
+      if (edgeEdit.start || edgeEdit.end) {
+        const source = edgeEdit.start ? "startEdge" : "endEdge";
+        edgeEdit.start = false;
+        edgeEdit.end = false;
+        syncFields(source);
+        render();
+      }
+    }
+    function edgeLeftPair() {
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (active && (active.id === "start" || active.id === "end")) return;
+        commitEdges();
+      }, 0);
+    }
+    document.getElementById("start").addEventListener("input", () => { edgeEdit.start = true; });
+    document.getElementById("end").addEventListener("input", () => { edgeEdit.end = true; });
+    document.getElementById("start").addEventListener("change", () => { edgeEdit.start = true; });
+    document.getElementById("end").addEventListener("change", () => { edgeEdit.end = true; });
+    document.getElementById("start").addEventListener("blur", edgeLeftPair);
+    document.getElementById("end").addEventListener("blur", edgeLeftPair);
+    document.addEventListener("pointerdown", (ev) => {
+      if (ev.target && (ev.target.id === "start" || ev.target.id === "end")) return;
+      if (edgeEdit.start || edgeEdit.end) commitEdges();
+    }, true);
+    document.getElementById("start").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { edgeEdit.start = true; commitEdges(); } });
+    document.getElementById("end").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { edgeEdit.end = true; commitEdges(); } });
     document.getElementById("earfcn").addEventListener("change", () => { syncFields("earfcn"); render(); });
     document.getElementById("dl").addEventListener("click", () => { state.link = "dl"; syncFields("link"); render(); });
-    document.getElementById("ul").addEventListener("click", () => { state.link = "ul"; syncFields("link"); render(); });
-    document.getElementById("download").addEventListener("click", () => { saveMap(); });
+    document.getElementById("ul").addEventListener("click", () => { if (!band().tdd) { state.link = "ul"; syncFields("link"); render(); } });
+    document.getElementById("download").addEventListener("click", (ev) => { ev.stopPropagation(); saveMap(); });
+    document.querySelector(".controls").addEventListener("click", (ev) => ev.stopPropagation());
     syncFields("band");
     render();
   </script>

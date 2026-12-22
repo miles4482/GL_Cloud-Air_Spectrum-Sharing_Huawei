@@ -174,9 +174,9 @@
         <table>
           <thead>
             <tr>
-              <th class="num">PRB</th>
-              <th>PRB range, MHz</th>
-              <th>GSM ARFCN on this PRB</th>
+              <th>LTE part</th>
+              <th>Range, MHz</th>
+              <th>GSM ARFCN on this part</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -339,14 +339,18 @@
       document.getElementById("lte-chart").innerHTML = lteSvg(L, blocks, f0, f1);
       document.getElementById("gsm-chart").innerHTML = gsmSvg(L, inView, f0, f1, b.gsm);
 
-      const gsmOn = (prb) => gsm.filter((g) => overlaps(g.lo, g.hi, prb.lo, prb.hi)).map((g) => g.n);
+      const gsmOn = (lo, hi) => gsm.filter((g) => overlaps(g.lo, g.hi, lo, hi)).map((g) => g.n);
+      const guardRow = (name, lo, hi) => {
+        const hits = gsmOn(lo, hi);
+        return `<tr class="${hits.length ? "hit" : ""}"><td>${name}</td><td>${range(lo, hi)}</td><td>${hits.length ? hits.join(", ") : "—"}</td></tr>`;
+      };
       document.getElementById("table-note").textContent = b.gsm
-        ? blocks.length + " PRBs. A GSM carrier is listed on a PRB when the 200 kHz carrier overlaps that 180 kHz PRB."
+        ? "Guard rows are included. A GSM carrier is listed when its 200 kHz span overlaps that guard or that 180 kHz PRB. A carrier that sits only in the guard does not appear on a PRB row."
         : "No GSM carrier to align on this band.";
-      document.getElementById("rows").innerHTML = blocks.map((prb) => {
-        const hits = gsmOn(prb);
-        return `<tr class="${hits.length ? "hit" : ""}"><td class="num">${prb.i}</td><td>${range(prb.lo, prb.hi)}</td><td>${hits.length ? hits.join(", ") : "—"}</td></tr>`;
-      }).join("");
+      document.getElementById("rows").innerHTML = guardRow("Lower guard", L.chL, L.prbL) + blocks.map((prb) => {
+        const hits = gsmOn(prb.lo, prb.hi);
+        return `<tr class="${hits.length ? "hit" : ""}"><td>PRB ${prb.i}</td><td>${range(prb.lo, prb.hi)}</td><td>${hits.length ? hits.join(", ") : "—"}</td></tr>`;
+      }).join("") + guardRow("Upper guard", L.prbH, L.chH);
     }
 
     function axis(f0, f1, width, pad) {

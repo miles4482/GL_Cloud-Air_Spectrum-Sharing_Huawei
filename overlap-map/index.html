@@ -91,10 +91,21 @@
     .scroll { overflow: auto; max-height: 460px; border: 1px solid var(--line); }
     .scroll thead th { position: sticky; top: 0; background: #ece7de; }
     .note, .foot { color: var(--muted); font-size: 13px; }
+    .custom { display: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .custom.on { display: grid; }
+    .custom label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+    .custom input, .custom select {
+      font: inherit;
+      color: var(--ink);
+      background: #fff;
+      border: 1px solid var(--line);
+      padding: 7px 8px;
+    }
+    .custom .wide { grid-column: 1 / -1; }
     .foot { max-width: 90ch; }
     @media (max-width: 860px) {
       header, main { padding-left: 16px; padding-right: 16px; }
-      .stats { grid-template-columns: 1fr 1fr; }
+      .stats, .custom { grid-template-columns: 1fr 1fr; }
       .group span { width: 100%; }
     }
   </style>
@@ -103,7 +114,7 @@
   <header>
     <p class="kicker">GSM 200 kHz raster against LTE resource blocks</p>
     <h1>GSM and LTE overlap map</h1>
-    <p class="lede">Select a band to see whether any GSM carrier in use overlaps an LTE resource block or an LTE guard. Carrier edges use the standard spacing: GSM occupies center ±100 kHz, and each LTE resource block is 180 kHz.</p>
+    <p class="lede">Select a band to see whether any GSM carrier overlaps an LTE resource block or an LTE guard. Custom lets you choose the LTE band, EARFCN, bandwidth, and GSM ARFCNs. The map updates from those values. GSM occupies center ±100 kHz, and each LTE resource block is 180 kHz.</p>
   </header>
   <main>
     <section class="controls">
@@ -113,6 +124,39 @@
         <button type="button" data-band="pgsm" aria-pressed="false">P-GSM and L900</button>
         <button type="button" data-band="egsm" aria-pressed="false">E-GSM</button>
         <button type="button" data-band="l1800" aria-pressed="false">1800 MHz</button>
+        <button type="button" data-band="custom" aria-pressed="false">Custom</button>
+      </div>
+      <div class="custom" id="custom">
+        <label>LTE band
+          <select id="lte-band">
+            <option value="1800">1800 MHz, Band 3</option>
+            <option value="900">900 MHz, Band 8</option>
+          </select>
+        </label>
+        <label>LTE EARFCN
+          <input id="earfcn" type="number" value="1399" min="0" step="1">
+        </label>
+        <label>LTE bandwidth
+          <select id="bw">
+            <option value="5">5 MHz</option>
+            <option value="10">10 MHz</option>
+            <option value="15">15 MHz</option>
+            <option value="20" selected>20 MHz</option>
+          </select>
+        </label>
+        <label>Compare bandwidth
+          <select id="bw2">
+            <option value="">None</option>
+            <option value="5">5 MHz</option>
+            <option value="10" selected>10 MHz</option>
+            <option value="15">15 MHz</option>
+            <option value="20">20 MHz</option>
+          </select>
+        </label>
+        <label class="wide">GSM ARFCN
+          <input id="arfcn" type="text" value="552-667" spellcheck="false">
+        </label>
+        <p class="note wide">Enter ARFCNs as a list or a range, for example 52-57, 83-87 or 552-667. 1800 uses ARFCN 512–885. 900 uses ARFCN 1–124 and 975–1023.</p>
       </div>
       <div class="group" data-group="link">
         <span>Direction</span>
@@ -168,7 +212,63 @@
     <p class="foot">P-GSM downlink center = 935 + 0.2 × ARFCN. E-GSM downlink center = 925.2 + 0.2 × (ARFCN − 975). Uplink = downlink − 45 MHz on 900, and − 95 MHz on 1800. L900 EARFCN 3690 is 5 MHz, center 949 MHz downlink and 904 MHz uplink, with 25 resource blocks. L1800 EARFCN 1399 is 20 MHz, center 1824.9 MHz downlink and 1729.9 MHz uplink, with 100 resource blocks. Resource blocks sit in the center of the channel. The unused remainder is the guard, split equally on both sides.</p>
   </main>
   <script>
-    const state = { band: "all", link: "dl", raster: "use", rows: "all" };
+    const state = { band: "all", link: "dl", raster: "use", rows: "all", lteBand: "1800", earfcn: 1399, bw: 20, bw2: 10, arfcn: "552-667" };
+
+    function prbCount(bw) { return bw === 5 ? 25 : bw === 10 ? 50 : bw === 15 ? 75 : 100; }
+    function gsmDlCenter(n) {
+      if (n >= 512 && n <= 885) return 1805.2 + 0.2 * (n - 512);
+      if (n >= 1 && n <= 124) return 935 + 0.2 * n;
+      if (n === 0) return 935;
+      if (n >= 975 && n <= 1023) return 925.2 + 0.2 * (n - 975);
+      return null;
+    }
+    function gsmDuplex(n) { return n >= 512 && n <= 885 ? 95 : 45; }
+    function lteDlCenter(band, earfcn) {
+      if (band === "1800") return 1805 + 0.1 * (earfcn - 1200);
+      return 925 + 0.1 * (earfcn - 3450);
+    }
+    function parseArfcns(text) {
+      const out = [];
+      const seen = new Set();
+      const bad = [];
+      String(text).split(/[,;]+/).forEach((chunk) => {
+        chunk.trim().split(/\s+/).forEach((part) => {
+          if (!part) return;
+          const span = part.match(/^(\d+)[-–](\d+)$/);
+          if (span) {
+            let a = Number(span[1]);
+            let b = Number(span[2]);
+            if (a > b) { const t = a; a = b; b = t; }
+            if (b - a > 400) { bad.push(part); return; }
+            for (let n = a; n <= b; n++) if (!seen.has(n)) { seen.add(n); out.push(n); }
+          } else if (/^\d+$/.test(part)) {
+            const n = Number(part);
+            if (!seen.has(n)) { seen.add(n); out.push(n); }
+          } else bad.push(part);
+        });
+      });
+      return { list: out, bad };
+    }
+    function customLte(bw) {
+      const dl = lteDlCenter(state.lteBand, state.earfcn);
+      const cf = state.link === "dl" ? dl : dl - (state.lteBand === "1800" ? 95 : 45);
+      const name = (state.lteBand === "1800" ? "L1800" : "L900") + " EARFCN " + state.earfcn + ", " + bw + " MHz";
+      return limits(cf, bw, prbCount(bw), name);
+    }
+    function customRows(bw) {
+      const parsed = parseArfcns(state.arfcn);
+      const L = customLte(bw);
+      const rows = [];
+      parsed.list.forEach((n) => {
+        const dl = gsmDlCenter(n);
+        if (dl == null) return;
+        const c = state.link === "dl" ? dl : dl - gsmDuplex(n);
+        const g = { band: "custom", n, c, lo: c - 0.1, hi: c + 0.1, inUse: true };
+        g.rel = classify(g, L);
+        rows.push(g);
+      });
+      return { rows, bad: parsed.bad, missing: parsed.list.filter((n) => gsmDlCenter(n) == null) };
+    }
 
     function pgsmCenter(n) { return 935 + 0.2 * n; }
     function egsmCenter(n) { return 925.2 + 0.2 * (n - 975); }
@@ -241,8 +341,22 @@
       return Math.abs(rounded * 10 - Math.round(rounded * 10)) < 1e-6 ? rounded.toFixed(1) : rounded.toFixed(2);
     }
     function range(lo, hi) { return mhz(lo) + "–" + mhz(hi); }
+    function compact(rows) {
+      const nums = rows.map((g) => g.n).sort((a, b) => a - b);
+      const parts = [];
+      let start = nums[0], prev = nums[0];
+      for (let i = 1; i <= nums.length; i++) {
+        if (nums[i] === prev + 1) { prev = nums[i]; continue; }
+        parts.push(start === prev ? String(start) : start + "–" + prev);
+        start = prev = nums[i];
+      }
+      return parts.join(", ");
+    }
 
     function render() {
+      document.getElementById("custom").classList.toggle("on", state.band === "custom");
+      document.querySelector('[data-group="raster"]').style.display = state.band === "custom" ? "none" : "";
+      if (state.band === "custom") { renderCustom(); return; }
       const rows = visibleCarriers();
       const inUse = rows.filter((g) => g.inUse);
       const prb = inUse.filter((g) => g.rel.key === "prb" || g.rel.key === "both");
@@ -332,6 +446,69 @@
       status.textContent = "Saved gsm-lte-overlap-map.html";
     }
 
+    function renderCustom() {
+      const primary = customRows(state.bw);
+      const second = state.bw2 && Number(state.bw2) !== Number(state.bw) ? customRows(Number(state.bw2)) : null;
+      const L = customLte(state.bw);
+      const dir = state.link === "dl" ? "Downlink" : "Uplink";
+      const prb = primary.rows.filter((g) => g.rel.key === "prb" || g.rel.key === "both");
+      const guard = primary.rows.filter((g) => g.rel.key === "guard" || g.rel.key === "both");
+      const touch = primary.rows.filter((g) => g.rel.key === "touch");
+      let title = prb.length || guard.length
+        ? "A selected GSM carrier overlaps this LTE carrier."
+        : "No selected GSM carrier overlaps this LTE resource block or guard.";
+      let detail = dir + " LTE " + L.name + ", channel " + range(L.chL, L.chH) + " MHz. Resource blocks " + range(L.prbL, L.prbH) + " MHz. Guard " + mhz(L.guard) + " MHz on each side. ";
+      detail += primary.rows.length + " GSM carriers drawn.";
+      if (touch.length) detail += " Edge touch: ARFCN " + compact(touch) + ".";
+      if (prb.length) detail += " Resource-block overlap: ARFCN " + compact(prb) + ".";
+      if (guard.length) detail += " Guard overlap: ARFCN " + compact(guard) + ".";
+      if (primary.missing.length) detail += " Not a GSM ARFCN: " + primary.missing.join(", ") + ".";
+      if (primary.bad.length) detail += " Could not read: " + primary.bad.join(", ") + ".";
+      if (second) {
+        const prb2 = second.rows.filter((g) => g.rel.key === "prb" || g.rel.key === "both").length;
+        const guard2 = second.rows.filter((g) => g.rel.key === "guard" || g.rel.key === "both").length;
+        detail += " At " + state.bw2 + " MHz, " + prb2 + " carriers overlap resource blocks and " + guard2 + " overlap a guard.";
+      }
+      document.getElementById("verdict").innerHTML = "<strong>" + title + "</strong><p>" + detail + "</p>";
+      document.getElementById("stats").innerHTML = [
+        [String(primary.rows.length), "GSM carriers selected"],
+        [String(prb.length), "Overlap resource blocks"],
+        [String(guard.length), "Overlap LTE guard"],
+        [String(touch.length), "Touch channel edge"]
+      ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+
+      const windows = [];
+      const addWindow = (bw, rows) => {
+        const Lc = customLte(bw);
+        const lows = rows.map((g) => g.lo).concat([Lc.chL]);
+        const highs = rows.map((g) => g.hi).concat([Lc.chH]);
+        const f0 = Math.min.apply(null, lows) - 0.6;
+        const f1 = Math.max.apply(null, highs) + 0.6;
+        windows.push(panel(Lc.name, f0, f1, rows, Lc, state.link));
+      };
+      if (!primary.rows.length) {
+        document.getElementById("chart").innerHTML = "<p class=\"note\">Enter at least one GSM ARFCN to draw the map.</p>";
+      } else {
+        addWindow(state.bw, primary.rows);
+        if (second) addWindow(Number(state.bw2), second.rows);
+        document.getElementById("chart").innerHTML = windows.join("");
+      }
+
+      const shown = primary.rows.filter((g) => state.rows === "all" || g.rel.key !== "clear");
+      document.getElementById("table-note").textContent = shown.length + " carriers shown for " + state.bw + " MHz. Contact means a touch, a guard overlap, or a resource-block overlap.";
+      const secondByN = {};
+      if (second) second.rows.forEach((g) => { secondByN[g.n] = g.rel.label; });
+      document.getElementById("rows").innerHTML = shown.map((g) => {
+        const cls = g.rel.key === "prb" || g.rel.key === "both" ? "hit" : g.rel.key === "guard" ? "guard" : g.rel.key === "touch" ? "touch" : "";
+        const extra = second ? " · " + state.bw2 + " MHz: " + secondByN[g.n] : "";
+        return `<tr class="${cls}"><td>Custom</td><td class="num">${g.n}</td><td class="num">${mhz(g.c)}</td><td>${range(g.lo, g.hi)}</td><td>${g.rel.label}${extra}</td></tr>`;
+      }).join("");
+      document.querySelectorAll("[data-group] button").forEach((b) => {
+        const group = b.parentElement.dataset.group;
+        b.setAttribute("aria-pressed", state[group] === b.dataset[group] ? "true" : "false");
+      });
+    }
+
     function chartHtml(rows) {
       if (state.band === "l1800") return panel("1800 MHz, LTE only", 1813.6, 1836.2, [], lte("l1800", state.link), state.link);
       if (state.band === "egsm") {
@@ -374,7 +551,7 @@
         const x = X(g.lo);
         const w = Math.max(2, X(g.hi) - X(g.lo) - 0.8);
         svg += `<g><title>ARFCN ${g.n}, ${mhz(g.c)} MHz, ${g.rel.label}</title>${slab(x, 78, w, 16, colors[0], colors[1])}</g>`;
-        const showLabel = rows.length <= 16 || !g.inUse && (g.n === 58 || g.n === 59 || g.n === 81 || g.n === 82) || g.inUse && g.rel.key !== "clear";
+        const showLabel = rows.length <= 24 || !g.inUse && (g.n === 58 || g.n === 59 || g.n === 81 || g.n === 82) || g.rel.key !== "clear" && g.rel.key !== "prb";
         if (showLabel) {
           const y = g.n % 2 === 0 ? 112 : 124;
           svg += `<text x="${X(g.c)}" y="${y}" text-anchor="middle" fill="#1c2430" font-size="10">${g.n}</text>`;
@@ -404,6 +581,24 @@
     function writeHash() {
       history.replaceState(null, "", "#" + [state.band, state.link, state.raster, state.rows].join("-"));
     }
+    function readCustom() {
+      state.lteBand = document.getElementById("lte-band").value;
+      state.earfcn = Number(document.getElementById("earfcn").value);
+      state.bw = Number(document.getElementById("bw").value);
+      state.bw2 = document.getElementById("bw2").value;
+      state.arfcn = document.getElementById("arfcn").value;
+    }
+    document.getElementById("lte-band").addEventListener("change", () => {
+      const earfcn = document.getElementById("earfcn");
+      if (document.getElementById("lte-band").value === "1800" && (Number(earfcn.value) < 1200 || Number(earfcn.value) > 1949)) earfcn.value = "1399";
+      if (document.getElementById("lte-band").value === "900" && (Number(earfcn.value) < 3450 || Number(earfcn.value) > 3799)) earfcn.value = "3690";
+      readCustom();
+      render();
+    });
+    ["earfcn", "bw", "bw2", "arfcn"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", () => { readCustom(); render(); });
+      document.getElementById(id).addEventListener("change", () => { readCustom(); render(); });
+    });
     document.getElementById("download").addEventListener("click", () => { saveMap(); });
     document.querySelector("main").addEventListener("click", (ev) => {
       const btn = ev.target.closest("button");

@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GSM and LTE overlap map</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #5d6876;
+      --line: #d5cfc4;
+      --paper: #f4f1ea;
+      --card: #fffdf8;
+      --lte: #2c6f9a;
+      --lte-deep: #1b4d6c;
+      --guard: #d4892a;
+      --guard-deep: #945910;
+      --gsm: #3d6b45;
+      --gsm-deep: #27472d;
+      --hit: #b23a3a;
+      --hit-deep: #7c2424;
+      --touch: #c6a15a;
+      --touch-deep: #8a6c2c;
+      --idle: #ddd7cc;
+      --idle-deep: #c2bbb0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 15px/1.45 "Segoe UI", "Helvetica Neue", sans-serif;
+    }
+    header, main { padding-left: 28px; padding-right: 28px; }
+    header {
+      padding-top: 26px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--line);
+      background: #ece7de;
+    }
+    .kicker {
+      margin: 0;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    h1 { margin: 4px 0 6px; font-size: 30px; letter-spacing: -0.03em; }
+    h2 { margin: 0 0 8px; font-size: 18px; }
+    p { margin: 0; }
+    .lede { max-width: 78ch; color: var(--muted); }
+    main { padding-top: 18px; padding-bottom: 48px; display: grid; gap: 16px; }
+    .controls, .verdict, .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 14px;
+    }
+    .controls { display: grid; gap: 12px; }
+    .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .group span { width: 92px; color: var(--muted); font-size: 13px; }
+    button, .download {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      padding: 7px 11px;
+      font: inherit;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    button[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+    }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .stat { background: var(--card); border: 1px solid var(--line); padding: 12px; }
+    .stat b { display: block; font-size: 24px; letter-spacing: -0.03em; }
+    .stat span { color: var(--muted); font-size: 13px; }
+    .verdict strong { display: block; font-size: 18px; margin-bottom: 4px; }
+    svg { display: block; width: 100%; height: auto; }
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 13px; margin-top: 8px; }
+    .swatch { width: 12px; height: 12px; display: inline-block; margin-right: 6px; vertical-align: -1px; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-size: 12px; letter-spacing: 0.03em; text-transform: uppercase; }
+    td.num, th.num { text-align: right; }
+    tbody tr:nth-child(even) { background: #faf8f3; }
+    tbody tr.hit { background: #f8e8e6; }
+    tbody tr.guard { background: #fbf3e6; }
+    tbody tr.touch { background: #f8f3e6; }
+    .scroll { overflow: auto; max-height: 460px; border: 1px solid var(--line); }
+    .scroll thead th { position: sticky; top: 0; background: #ece7de; }
+    .note, .foot { color: var(--muted); font-size: 13px; }
+    .foot { max-width: 90ch; }
+    @media (max-width: 860px) {
+      header, main { padding-left: 16px; padding-right: 16px; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .group span { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <p class="kicker">GSM 200 kHz raster against LTE resource blocks</p>
+    <h1>GSM and LTE overlap map</h1>
+    <p class="lede">Select a band to see whether any GSM carrier in use overlaps an LTE resource block or an LTE guard. Carrier edges use the standard spacing: GSM occupies center ±100 kHz, and each LTE resource block is 180 kHz.</p>
+  </header>
+  <main>
+    <section class="controls">
+      <div class="group" data-group="band">
+        <span>Band</span>
+        <button type="button" data-band="all" aria-pressed="true">All bands</button>
+        <button type="button" data-band="pgsm" aria-pressed="false">P-GSM and L900</button>
+        <button type="button" data-band="egsm" aria-pressed="false">E-GSM</button>
+        <button type="button" data-band="l1800" aria-pressed="false">1800 MHz</button>
+      </div>
+      <div class="group" data-group="link">
+        <span>Direction</span>
+        <button type="button" data-link="dl" aria-pressed="true">Downlink</button>
+        <button type="button" data-link="ul" aria-pressed="false">Uplink</button>
+      </div>
+      <div class="group" data-group="raster">
+        <span>GSM raster</span>
+        <button type="button" data-raster="use" aria-pressed="true">GSM in use</button>
+        <button type="button" data-raster="full" aria-pressed="false">Full P-GSM 52–87</button>
+      </div>
+      <div class="group" data-group="rows">
+        <span>Table</span>
+        <button type="button" data-rows="all" aria-pressed="true">All carriers</button>
+        <button type="button" data-rows="contact" aria-pressed="false">Contact only</button>
+      </div>
+      <div class="group">
+        <span>File</span>
+        <a class="download" id="download" download="gsm-lte-overlap-map.html" href="#">Download this map</a>
+      </div>
+    </section>
+
+    <section class="verdict" id="verdict"></section>
+    <section class="stats" id="stats"></section>
+    <section class="panel" id="chart"></section>
+    <div class="legend">
+      <span><i class="swatch" style="background:var(--lte)"></i>LTE resource blocks</span>
+      <span><i class="swatch" style="background:var(--guard)"></i>LTE guard</span>
+      <span><i class="swatch" style="background:var(--gsm)"></i>GSM, clear of LTE</span>
+      <span><i class="swatch" style="background:var(--touch)"></i>Touches LTE channel edge</span>
+      <span><i class="swatch" style="background:var(--hit)"></i>Overlaps LTE guard or resource blocks</span>
+      <span><i class="swatch" style="background:var(--idle)"></i>P-GSM carrier not in GSM use</span>
+    </div>
+    <section>
+      <h2>Carrier check</h2>
+      <p class="note" id="table-note"></p>
+      <div class="scroll" style="margin-top:8px">
+        <table>
+          <thead>
+            <tr>
+              <th>Band</th>
+              <th class="num">ARFCN</th>
+              <th class="num">Center MHz</th>
+              <th>Occupied MHz</th>
+              <th>Against LTE</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <p class="foot">P-GSM downlink center = 935 + 0.2 × ARFCN. E-GSM downlink center = 925.2 + 0.2 × (ARFCN − 975). Uplink = downlink − 45 MHz on 900, and − 95 MHz on 1800. L900 EARFCN 3690 is 5 MHz, center 949 MHz downlink and 904 MHz uplink, with 25 resource blocks. L1800 EARFCN 1399 is 20 MHz, center 1824.9 MHz downlink and 1729.9 MHz uplink, with 100 resource blocks. Resource blocks sit in the center of the channel. The unused remainder is the guard, split equally on both sides.</p>
+  </main>
+  <script>
+    const state = { band: "all", link: "dl", raster: "use", rows: "all" };
+
+    function pgsmCenter(n) { return 935 + 0.2 * n; }
+    function egsmCenter(n) { return 925.2 + 0.2 * (n - 975); }
+    function shift(link, band) {
+      if (link === "dl") return 0;
+      return band === "l1800" ? 95 : 45;
+    }
+    function lte(kind, link) {
+      if (kind === "l900") {
+        const cf = link === "dl" ? 949 : 904;
+        return limits(cf, 5, 25, "L900 EARFCN 3690");
+      }
+      const cf = link === "dl" ? 1824.9 : 1729.9;
+      return limits(cf, 20, 100, "L1800 EARFCN 1399");
+    }
+    function limits(cf, bw, prbs, name) {
+      const occ = prbs * 0.18;
+      return {
+        name, cf, bw, prbs, occ,
+        chL: cf - bw / 2,
+        chH: cf + bw / 2,
+        prbL: cf - occ / 2,
+        prbH: cf + occ / 2,
+        guard: (bw - occ) / 2
+      };
+    }
+    function carriers(link) {
+      const rows = [];
+      const add = (band, n, centerDl, inUse) => {
+        const c = centerDl - shift(link, band);
+        rows.push({ band, n, c, lo: c - 0.1, hi: c + 0.1, inUse });
+      };
+      for (let n = 1016; n <= 1023; n++) add("egsm", n, egsmCenter(n), true);
+      for (let n = 52; n <= 87; n++) {
+        const inUse = n <= 57 || n >= 83;
+        if (state.raster === "full" || inUse) add("pgsm", n, pgsmCenter(n), inUse);
+      }
+      return rows;
+    }
+    function classify(g, L) {
+      const eps = 1e-6;
+      if (!L) return { key: "none", label: "No LTE carrier on this band" };
+      if (g.hi < L.chL - eps || g.lo > L.chH + eps) return { key: "clear", label: "Clear of LTE" };
+      if (Math.abs(g.hi - L.chL) < 1e-4 || Math.abs(g.lo - L.chH) < 1e-4) {
+        return { key: "touch", label: "Touches LTE channel edge" };
+      }
+      const onPrb = g.hi > L.prbL + eps && g.lo < L.prbH - eps;
+      const onGuard = g.lo < L.prbL - eps || g.hi > L.prbH + eps;
+      if (onPrb && onGuard) return { key: "both", label: "Overlaps guard and resource blocks" };
+      if (onPrb) return { key: "prb", label: "Overlaps LTE resource blocks" };
+      return { key: "guard", label: "Inside LTE guard" };
+    }
+    function lteFor(band) {
+      if (band === "pgsm") return lte("l900", state.link);
+      if (band === "l1800") return lte("l1800", state.link);
+      return null;
+    }
+    function visibleCarriers() {
+      return carriers(state.link).filter((g) => {
+        if (state.band === "all" || state.band === "pgsm") return state.band === "all" ? g.band !== "l1800" : g.band === "pgsm";
+        if (state.band === "egsm") return g.band === "egsm";
+        return false;
+      }).map((g) => {
+        const L = lte("l900", state.link);
+        return Object.assign({}, g, { rel: classify(g, L) });
+      });
+    }
+    function mhz(v) {
+      const rounded = Math.round(v * 100) / 100;
+      return Math.abs(rounded * 10 - Math.round(rounded * 10)) < 1e-6 ? rounded.toFixed(1) : rounded.toFixed(2);
+    }
+    function range(lo, hi) { return mhz(lo) + "–" + mhz(hi); }
+
+    function render() {
+      const rows = visibleCarriers();
+      const inUse = rows.filter((g) => g.inUse);
+      const prb = inUse.filter((g) => g.rel.key === "prb" || g.rel.key === "both");
+      const guard = inUse.filter((g) => g.rel.key === "guard" || g.rel.key === "both");
+      const touch = inUse.filter((g) => g.rel.key === "touch");
+      const L900 = lte("l900", state.link);
+      const L1800 = lte("l1800", state.link);
+      const dir = state.link === "dl" ? "Downlink" : "Uplink";
+
+      let title = "No GSM carrier in use overlaps an LTE resource block or guard.";
+      let detail = "";
+      if (state.band === "l1800") {
+        title = "1800 MHz is LTE only.";
+        detail = dir + " channel " + range(L1800.chL, L1800.chH) + " MHz. Resource blocks " + range(L1800.prbL, L1800.prbH) + " MHz. Guard " + mhz(L1800.guard) + " MHz on each side. No GSM carrier is assigned on 1800, so there is no GSM overlap.";
+      } else if (state.band === "egsm") {
+        title = "E-GSM is clear of L900.";
+        const eg = rows;
+        detail = dir + " E-GSM occupies " + range(eg[0].lo, eg[eg.length - 1].hi) + " MHz, ARFCN 1016–1023. L900 " + dir.toLowerCase() + " starts at " + mhz(L900.chL) + " MHz. The gap is " + mhz(L900.chL - eg[eg.length - 1].hi) + " MHz.";
+      } else {
+        detail = "GSM in use is ARFCN 52–57 and 83–87. ";
+        if (touch.length) detail += "ARFCN " + touch.map((g) => g.n).join(" and ") + " touch the L900 channel edge and stay outside the guard. ";
+        detail += "L900 " + dir.toLowerCase() + " resource blocks are " + range(L900.prbL, L900.prbH) + " MHz, with a " + mhz(L900.guard) + " MHz guard on each side.";
+        if (state.raster === "full") {
+          detail += " The full P-GSM raster is shown for spacing only. ARFCN 58–82 are inside the LTE block and are not GSM in use. On that raster, ARFCN 58 and 82 sit in the guards, ARFCN 59 and 81 cross a guard and the first or last resource blocks, and ARFCN 60–80 sit in the resource blocks.";
+        }
+      }
+      if (state.band !== "l1800" && (prb.length || guard.length)) {
+        title = "A GSM carrier in use overlaps LTE.";
+      }
+      document.getElementById("verdict").innerHTML = "<strong>" + title + "</strong><p>" + detail + "</p>";
+
+      const statRows = state.band === "l1800" ? [
+        ["20 MHz", "L1800 channel"],
+        [mhz(L1800.guard) + " + " + mhz(L1800.occ) + " + " + mhz(L1800.guard), "Guard + resource blocks + guard"],
+        ["0", "GSM carriers on 1800"],
+        ["0", "PRB or guard overlaps"]
+      ] : [
+        [String(inUse.length), "GSM carriers in use"],
+        [String(prb.length), "In use, overlap resource blocks"],
+        [String(guard.length), "In use, overlap LTE guard"],
+        [String(touch.length), "In use, touch channel edge"]
+      ];
+      document.getElementById("stats").innerHTML = statRows.map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+
+      document.getElementById("chart").innerHTML = chartHtml(rows);
+      const shown = rows.filter((g) => state.rows === "all" || g.rel.key !== "clear");
+      document.getElementById("table-note").textContent = state.band === "l1800"
+        ? "1800 MHz has no GSM carrier in this plan."
+        : shown.length + " carriers shown. Contact means a touch, a guard overlap, or a resource-block overlap.";
+      document.getElementById("rows").innerHTML = state.band === "l1800"
+        ? `<tr><td>1800</td><td class="num">—</td><td class="num">${mhz(L1800.cf)}</td><td>${range(L1800.chL, L1800.chH)}</td><td>All LTE use, no GSM carrier</td></tr>`
+        : shown.map((g) => {
+            const cls = g.rel.key === "prb" || g.rel.key === "both" ? "hit" : g.rel.key === "guard" ? "guard" : g.rel.key === "touch" ? "touch" : "";
+            const band = g.band === "egsm" ? "E-GSM" : "P-GSM";
+            const use = g.inUse ? "" : " · not GSM use";
+            return `<tr class="${cls}"><td>${band}${use}</td><td class="num">${g.n}</td><td class="num">${mhz(g.c)}</td><td>${range(g.lo, g.hi)}</td><td>${g.rel.label}</td></tr>`;
+          }).join("");
+      document.querySelectorAll("[data-group] button").forEach((b) => {
+        const group = b.parentElement.dataset.group;
+        const value = b.dataset[group];
+        b.setAttribute("aria-pressed", state[group] === value ? "true" : "false");
+      });
+      const blob = new Blob([document.documentElement.outerHTML], { type: "text/html" });
+      const link = document.getElementById("download");
+      if (link.dataset.url) URL.revokeObjectURL(link.dataset.url);
+      link.dataset.url = URL.createObjectURL(blob);
+      link.href = link.dataset.url;
+    }
+
+    function chartHtml(rows) {
+      if (state.band === "l1800") return panel("1800 MHz, LTE only", 1813.6, 1836.2, [], lte("l1800", state.link), state.link);
+      if (state.band === "egsm") {
+        const L = null;
+        const f0 = state.link === "dl" ? 932.8 : 887.8;
+        return panel("E-GSM", f0, f0 + 2.6, rows, L, state.link);
+      }
+      if (state.band === "pgsm") {
+        const f0 = state.link === "dl" ? 944.9 : 899.9;
+        return panel("P-GSM and L900", f0, f0 + 8.1, rows, lte("l900", state.link), state.link);
+      }
+      const eg0 = state.link === "dl" ? 932.8 : 887.8;
+      const pg0 = state.link === "dl" ? 944.9 : 899.9;
+      return panel("E-GSM", eg0, eg0 + 2.6, rows.filter((g) => g.band === "egsm"), null, state.link)
+        + panel("P-GSM and L900", pg0, pg0 + 8.1, rows.filter((g) => g.band === "pgsm"), lte("l900", state.link), state.link)
+        + panel("1800 MHz, LTE only", state.link === "dl" ? 1813.6 : 1718.6, state.link === "dl" ? 1836.2 : 1741.2, [], lte("l1800", state.link), state.link);
+    }
+
+    function panel(title, f0, f1, rows, L, link) {
+      const width = 980, pad = 28, height = 168;
+      const X = (f) => pad + ((f - f0) / (f1 - f0)) * (width - pad - 12);
+      let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${title}">`;
+      svg += `<text x="${pad}" y="16" fill="#5d6876" font-size="12">${title} · ${link === "dl" ? "downlink" : "uplink"}</text>`;
+      const step = (f1 - f0) > 10 ? 2 : 0.5;
+      for (let f = Math.ceil(f0 / step) * step; f <= f1 + 1e-9; f += step) {
+        svg += `<line x1="${X(f)}" y1="28" x2="${X(f)}" y2="132" stroke="#e4dfd4"></line>`;
+        svg += `<text x="${X(f)}" y="148" text-anchor="middle" fill="#5d6876" font-size="11">${mhz(f)}</text>`;
+      }
+      if (L) {
+        svg += slab(X(L.chL), 36, X(L.prbL) - X(L.chL), 22, "var(--guard)", "var(--guard-deep)");
+        svg += slab(X(L.prbL), 36, X(L.prbH) - X(L.prbL), 22, "var(--lte)", "var(--lte-deep)");
+        svg += slab(X(L.prbH), 36, X(L.chH) - X(L.prbH), 22, "var(--guard)", "var(--guard-deep)");
+        svg += `<text x="${X(L.cf)}" y="51" text-anchor="middle" fill="#fffdf8" font-size="12">${L.name}</text>`;
+        [L.chL, L.prbL, L.prbH, L.chH].forEach((f) => {
+          svg += `<line x1="${X(f)}" y1="32" x2="${X(f)}" y2="128" stroke="#5d6876" stroke-dasharray="3 3"></line>`;
+        });
+      }
+      rows.forEach((g, i) => {
+        const colors = colorFor(g);
+        const x = X(g.lo);
+        const w = Math.max(2, X(g.hi) - X(g.lo) - 0.8);
+        svg += `<g><title>ARFCN ${g.n}, ${mhz(g.c)} MHz, ${g.rel.label}</title>${slab(x, 78, w, 16, colors[0], colors[1])}</g>`;
+        const showLabel = rows.length <= 16 || !g.inUse && (g.n === 58 || g.n === 59 || g.n === 81 || g.n === 82) || g.inUse && g.rel.key !== "clear";
+        if (showLabel) {
+          const y = g.n % 2 === 0 ? 112 : 124;
+          svg += `<text x="${X(g.c)}" y="${y}" text-anchor="middle" fill="#1c2430" font-size="10">${g.n}</text>`;
+        }
+      });
+      svg += "</svg>";
+      return svg;
+    }
+    function colorFor(g) {
+      if (!g.inUse) return ["var(--idle)", "var(--idle-deep)"];
+      if (g.rel.key === "prb" || g.rel.key === "both" || g.rel.key === "guard") return ["var(--hit)", "var(--hit-deep)"];
+      if (g.rel.key === "touch") return ["var(--touch)", "var(--touch-deep)"];
+      return ["var(--gsm)", "var(--gsm-deep)"];
+    }
+    function slab(x, y, w, h, face, lip) {
+      if (w <= 0) return "";
+      return `<rect x="${x}" y="${y + h}" width="${w}" height="4" fill="${lip}"></rect><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${face}"></rect>`;
+    }
+
+    function readHash() {
+      const parts = location.hash.replace(/^#/, "").split("-");
+      if (parts[0]) state.band = parts[0];
+      if (parts[1]) state.link = parts[1];
+      if (parts[2]) state.raster = parts[2];
+      if (parts[3]) state.rows = parts[3];
+    }
+    function writeHash() {
+      history.replaceState(null, "", "#" + [state.band, state.link, state.raster, state.rows].join("-"));
+    }
+    document.querySelector("main").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button");
+      if (!btn) return;
+      const group = btn.parentElement.dataset.group;
+      if (!group) return;
+      state[group] = btn.dataset[group];
+      writeHash();
+      render();
+    });
+    window.addEventListener("hashchange", () => { readHash(); render(); });
+    readHash();
+    render();
+  </script>
+</body>
+</html>

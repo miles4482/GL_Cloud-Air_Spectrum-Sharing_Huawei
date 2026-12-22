@@ -44,7 +44,46 @@
       text-transform: uppercase;
       color: var(--muted);
     }
-    h1 { margin: 4px 0 6px; font-size: 28px; letter-spacing: -0.03em; }
+    h1 { margin: 0; font-size: 28px; letter-spacing: -0.03em; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 14px;
+    }
+    .tabs button[aria-selected="true"] {
+      background: var(--ink);
+      color: var(--paper);
+      border-color: var(--ink);
+    }
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 0;
+    }
+    .tab button { border-right: 0; }
+    .tab .close { border-right: 1px solid var(--line); padding-left: 6px; padding-right: 6px; }
+    .compare {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 12px;
+    }
+    .compare-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 12px;
+      display: grid;
+      gap: 8px;
+    }
+    .compare-card h2 { font-size: 16px; margin: 0; }
+    .compare-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .compare-card .mini { color: var(--muted); font-size: 13px; }
+    #workspace[hidden], #compare[hidden] { display: none; }
     h2 { margin: 0 0 8px; font-size: 18px; }
     p { margin: 0; }
     .lede { max-width: 86ch; color: var(--muted); }
@@ -115,12 +154,16 @@
 </head>
 <body>
   <header>
-    <p class="kicker">LTE resource blocks, then GSM carriers on the same axis</p>
     <h1>LTE PRB and GSM carrier map</h1>
-    <p class="lede">Choose the band and the bandwidth, or type the start and end frequency in MHz. Center frequency, EARFCN, and the other fields update together. The first chart is the LTE carrier, PRB by PRB. The second chart places GSM ARFCNs under those PRBs. Hover or click a PRB or an ARFCN to read the overlap in kHz.</p>
+    <div class="tabs" id="tabs"></div>
   </header>
   <main>
+    <section class="compare" id="compare" hidden></section>
+    <div id="workspace">
     <section class="controls">
+      <label>Operator
+        <input id="operator" type="text" value="Operator 1">
+      </label>
       <label>Frequency band
         <select id="band">
           <option value="b20">800 MHz · Band 20</option>
@@ -204,6 +247,7 @@
       </div>
     </section>
     <p class="foot">LTE center follows the selected band EARFCN raster, 100 kHz steps. Channel edges are center ± bandwidth/2. Occupied bandwidth is the PRB count × 180 kHz, centered in the channel. The remainder is guard, split equally. A GSM carrier occupies its center ± 100 kHz. A typed start and end use the nearest LTE bandwidth. A frequency outside the selected band moves to the band and to downlink or uplink that contain it.</p>
+    </div>
   </main>
   <script>
     const BANDS = {
@@ -223,6 +267,160 @@
     let chart = null;
     let locked = null;
     const edgeEdit = { start: false, end: false };
+    const tabs = [];
+    let activeTab = 0;
+    let compareOn = false;
+    let nextTabId = 1;
+
+    function blankTab(name) {
+      return { id: nextTabId++, name, band: "b8", bw: 5, dlCenter: 949, link: "dl" };
+    }
+    function copyState() {
+      return { band: state.band, bw: state.bw, dlCenter: state.dlCenter, link: state.link };
+    }
+    function applyState(src) {
+      state.band = src.band;
+      state.bw = src.bw;
+      state.dlCenter = src.dlCenter;
+      state.link = src.link;
+      state.note = "";
+    }
+    function saveActive() {
+      if (!tabs[activeTab]) return;
+      Object.assign(tabs[activeTab], copyState());
+      const name = document.getElementById("operator");
+      if (name && name.value.trim()) tabs[activeTab].name = name.value.trim();
+    }
+    function loadActive() {
+      const tab = tabs[activeTab];
+      applyState(tab);
+      document.getElementById("operator").value = tab.name;
+      syncFields("load");
+    }
+    function remember() {
+      saveActive();
+      const payload = { tabs, activeTab, compareOn, nextTabId };
+      try { localStorage.setItem("lte-prb-gsm-tabs", JSON.stringify(payload)); } catch (err) {}
+      return payload;
+    }
+    function restore() {
+      let payload = null;
+      const embedded = document.getElementById("saved-tabs");
+      if (embedded && embedded.textContent.trim()) {
+        try { payload = JSON.parse(embedded.textContent); } catch (err) { payload = null; }
+      }
+      if (!payload) {
+        try { payload = JSON.parse(localStorage.getItem("lte-prb-gsm-tabs") || "null"); } catch (err) { payload = null; }
+      }
+      if (payload && Array.isArray(payload.tabs) && payload.tabs.length) {
+        payload.tabs.forEach((tab) => tabs.push(tab));
+        nextTabId = payload.nextTabId || (tabs.length + 1);
+        activeTab = Math.min(payload.activeTab || 0, tabs.length - 1);
+        compareOn = Boolean(payload.compareOn);
+        return;
+      }
+      tabs.push(blankTab("Operator 1"), blankTab("Operator 2"), blankTab("Operator 3"));
+    }
+    function renderTabs() {
+      const bar = document.getElementById("tabs");
+      bar.innerHTML = tabs.map((tab, index) => {
+        const selected = !compareOn && index === activeTab;
+        return `<span class="tab"><button type="button" data-tab="${index}" aria-selected="${selected ? "true" : "false"}">${tab.name}</button>${tabs.length > 1 ? `<button type="button" class="close" data-close="${index}" aria-label="Remove ${tab.name}">×</button>` : ""}</span>`;
+      }).join("") + `<button type="button" id="create-tab">Create TAB</button><button type="button" id="compare-tabs" aria-pressed="${compareOn ? "true" : "false"}">Compare</button>`;
+    }
+    function showMode() {
+      document.getElementById("workspace").hidden = compareOn;
+      document.getElementById("compare").hidden = !compareOn;
+      renderTabs();
+      if (compareOn) renderCompare();
+      else {
+        loadActive();
+        render();
+      }
+    }
+    function bandOptions(selected) {
+      return Object.keys(BANDS).map((key) => `<option value="${key}"${key === selected ? " selected" : ""}>${BANDS[key].name}</option>`).join("");
+    }
+    function bwOptions(selected) {
+      return [1.4, 3, 5, 10, 15, 20].map((bw) => `<option value="${bw}"${Number(selected) === bw ? " selected" : ""}>${bw} MHz</option>`).join("");
+    }
+    function renderCompare() {
+      const root = document.getElementById("compare");
+      root.innerHTML = tabs.map((tab, index) => {
+        const saved = copyState();
+        applyState(tab);
+        const b = band();
+        const L = lte();
+        const gsm = gsmCarriers().map((g) => Object.assign(g, { rel: classify(g, L) }));
+        const inView = gsm.filter((g) => g.hi >= L.chL - 1.2 && g.lo <= L.chH + 1.2);
+        const blocks = prbsOf(L);
+        const dir = state.link === "dl" || b.tdd ? "Downlink" : "Uplink";
+        const prbHits = gsm.filter((g) => g.rel === "prb").map((g) => g.n);
+        const guardHits = gsm.filter((g) => g.rel === "guard").map((g) => g.n);
+        const f0 = Math.min(L.chL, inView.length ? inView[0].lo : L.chL) - 0.4;
+        const f1 = Math.max(L.chH, inView.length ? inView[inView.length - 1].hi : L.chH) + 0.4;
+        const html = `<article class="compare-card" data-card="${index}">
+          <h2>${tab.name}</h2>
+          <div class="compare-controls">
+            <label>Band<select data-field="band">${bandOptions(tab.band)}</select></label>
+            <label>Bandwidth<select data-field="bw">${bwOptions(tab.bw)}</select></label>
+            <label>Start, MHz<input data-field="start" type="number" step="0.1" value="${mhz(L.chL)}"></label>
+            <label>End, MHz<input data-field="end" type="number" step="0.1" value="${mhz(L.chH)}"></label>
+            <label>Center, MHz<input data-field="center" type="number" step="0.1" value="${mhz(shownCenter())}"></label>
+            <label>EARFCN<input data-field="earfcn" type="number" step="1" value="${earfcnOf(state.dlCenter)}"></label>
+          </div>
+          <div class="dir">
+            <button type="button" data-field="dl" aria-pressed="${state.link === "dl" || b.tdd ? "true" : "false"}">Downlink</button>
+            <button type="button" data-field="ul" aria-pressed="${state.link === "ul" && !b.tdd ? "true" : "false"}"${b.tdd ? " disabled" : ""}>Uplink</button>
+            <button type="button" data-open="${index}">Open tab</button>
+          </div>
+          <p class="mini">${dir} ${rangeKhz(L.chL, L.chH)}. Center ${mhz(shownCenter())} MHz, EARFCN ${earfcnOf(state.dlCenter)}.</p>
+          <p class="mini">${b.gsm ? (prbHits.length + " GSM carriers overlap a PRB. Guard ARFCN " + (guardHits.length ? guardHits.join(", ") : "none") + ".") : "No GSM raster on this band."}</p>
+          ${lteSvg(L, blocks, gsm, f0, f1)}
+          ${gsmSvg(L, blocks, inView, f0, f1, b.gsm)}
+        </article>`;
+        applyState(saved);
+        return html;
+      }).join("");
+    }
+    function updateCompareCard(index, field, value) {
+      const tab = tabs[index];
+      const saved = copyState();
+      applyState(tab);
+      if (field === "band") {
+        state.band = value;
+        state.dlCenter = band().center;
+        state.link = "dl";
+      } else if (field === "bw") {
+        state.bw = Number(value);
+      } else if (field === "center") {
+        placeFrequency(Number(value));
+      } else if (field === "earfcn") {
+        const b = band();
+        let n = Number(value);
+        if (!Number.isFinite(n)) n = earfcnOf(b.center);
+        n = Math.min(b.earfcn1, Math.max(b.earfcn0, Math.round(n)));
+        state.dlCenter = dlCenterOf(n);
+        state.link = "dl";
+      } else if (field === "start" || field === "end") {
+        const card = document.querySelector(`[data-card="${index}"]`);
+        const start = Number(card.querySelector('[data-field="start"]').value);
+        const end = Number(card.querySelector('[data-field="end"]').value);
+        if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+          state.bw = nearestBw(end - start);
+          placeFrequency((start + end) / 2);
+        }
+      } else if (field === "dl" || field === "ul") {
+        state.link = field;
+        if (band().tdd) state.link = "dl";
+        snapDlCenter();
+      }
+      Object.assign(tab, copyState());
+      applyState(saved);
+      remember();
+      renderCompare();
+      renderTabs();
+    }
 
     function band() { return BANDS[state.band]; }
     function earfcnOf(dlCenter) {
@@ -481,6 +679,7 @@
       }).join("") + guardRow("Upper guard", "guard-high", L.prbH, L.chH);
       bindCharts();
       clearHover(false);
+      remember();
     }
 
     function axis(f0, f1, width, pad, labelY) {
@@ -625,7 +824,7 @@
     }
     function paintHover(kind, id) {
       const marks = relatedMarks(kind, id);
-      document.querySelectorAll("svg [data-kind]").forEach((el) => {
+      document.querySelectorAll("#workspace svg [data-kind]").forEach((el) => {
         const on = marks.some((mark) => mark[0] === el.dataset.kind && mark[1] === el.dataset.id);
         el.classList.toggle("on", on);
         el.classList.toggle("dim", !on);
@@ -639,7 +838,7 @@
         : kind === "prb"
           ? (chart.blocks[Number(id)].lo + chart.blocks[Number(id)].hi) / 2
           : (id === "low" ? (chart.L.chL + chart.L.prbL) / 2 : (chart.L.prbH + chart.L.chH) / 2);
-      document.querySelectorAll("svg").forEach((svg) => {
+      document.querySelectorAll("#workspace svg").forEach((svg) => {
         const width = 1100, pad = 28;
         const f0 = Number(svg.dataset.f0);
         const f1 = Number(svg.dataset.f1);
@@ -657,9 +856,9 @@
         return;
       }
       if (!keepLock) locked = null;
-      document.querySelectorAll("svg [data-kind]").forEach((el) => el.classList.remove("on", "dim"));
+      document.querySelectorAll("#workspace svg [data-kind]").forEach((el) => el.classList.remove("on", "dim"));
       document.querySelectorAll("#rows tr").forEach((tr) => tr.classList.remove("on"));
-      document.querySelectorAll("svg .cursor").forEach((line) => line.setAttribute("opacity", "0"));
+      document.querySelectorAll("#workspace svg .cursor").forEach((line) => line.setAttribute("opacity", "0"));
       document.getElementById("hovercard").innerHTML = "<strong>PRB and ARFCN readout</strong><p>Hover a PRB, a guard, or a GSM carrier. The frequency is shown in MHz and kHz, with the carriers that share that spectrum.</p>";
     }
     function bindCharts() {
@@ -671,7 +870,7 @@
         svg.dataset.f0 = String(f0);
         svg.dataset.f1 = String(f1);
       });
-      document.querySelectorAll("svg [data-kind]").forEach((el) => {
+      document.querySelectorAll("#workspace svg [data-kind]").forEach((el) => {
         el.addEventListener("mouseenter", () => { if (!locked) paintHover(el.dataset.kind, el.dataset.id); });
         el.addEventListener("mouseleave", () => { if (!locked) clearHover(true); });
         el.addEventListener("click", (ev) => {
@@ -703,16 +902,22 @@
         html = await res.text();
       } catch (err) { html = ""; }
       if (!html.includes("<html")) html = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+      const payload = JSON.stringify(remember()).replace(/</g, "\\u003c");
+      const close = "<" + "/script>";
+      const block = "<script type=\"application/json\" id=\"saved-tabs\">" + payload + close;
+      html = html.includes("id=\"saved-tabs\"")
+        ? html.replace(new RegExp("<script type=\"application/json\" id=\"saved-tabs\">[\\s\\S]*?<" + "/script>"), block)
+        : html.replace("</body>", block + "\n</body>");
       const blob = new Blob([html], { type: "text/html;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "lte-prb-gsm-map-interactive.html";
+      a.download = "lte-prb-gsm-map-tabs.html";
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      status.textContent = "Saved lte-prb-gsm-map-interactive.html";
+      status.textContent = "Saved lte-prb-gsm-map-tabs.html";
     }
 
     document.getElementById("band").addEventListener("change", () => {
@@ -762,8 +967,66 @@
     document.getElementById("ul").addEventListener("click", () => { if (!band().tdd) { state.link = "ul"; syncFields("link"); render(); } });
     document.getElementById("download").addEventListener("click", (ev) => { ev.stopPropagation(); saveMap(); });
     document.querySelector(".controls").addEventListener("click", (ev) => ev.stopPropagation());
-    syncFields("band");
-    render();
+    document.getElementById("operator").addEventListener("change", () => { remember(); renderTabs(); });
+    document.getElementById("tabs").addEventListener("click", (ev) => {
+      const close = ev.target.closest("[data-close]");
+      const tabBtn = ev.target.closest("[data-tab]");
+      if (close) {
+        const index = Number(close.dataset.close);
+        saveActive();
+        tabs.splice(index, 1);
+        if (activeTab >= tabs.length) activeTab = tabs.length - 1;
+        else if (index < activeTab) activeTab -= 1;
+        compareOn = false;
+        showMode();
+        return;
+      }
+      if (tabBtn) {
+        saveActive();
+        activeTab = Number(tabBtn.dataset.tab);
+        compareOn = false;
+        showMode();
+        return;
+      }
+      if (ev.target.id === "create-tab") {
+        saveActive();
+        if (tabs.length >= 6) return;
+        const tab = blankTab("Operator " + (tabs.length + 1));
+        Object.assign(tab, copyState());
+        tabs.push(tab);
+        activeTab = tabs.length - 1;
+        compareOn = false;
+        showMode();
+        document.getElementById("operator").focus();
+        document.getElementById("operator").select();
+        return;
+      }
+      if (ev.target.id === "compare-tabs") {
+        saveActive();
+        compareOn = !compareOn;
+        remember();
+        showMode();
+      }
+    });
+    document.getElementById("compare").addEventListener("change", (ev) => {
+      const card = ev.target.closest("[data-card]");
+      if (!card || !ev.target.dataset.field) return;
+      updateCompareCard(Number(card.dataset.card), ev.target.dataset.field, ev.target.value);
+    });
+    document.getElementById("compare").addEventListener("click", (ev) => {
+      const open = ev.target.closest("[data-open]");
+      if (open) {
+        activeTab = Number(open.dataset.open);
+        compareOn = false;
+        showMode();
+        return;
+      }
+      const card = ev.target.closest("[data-card]");
+      const field = ev.target.dataset.field;
+      if (card && (field === "dl" || field === "ul")) updateCompareCard(Number(card.dataset.card), field, field);
+    });
+    restore();
+    showMode();
   </script>
 </body>
 </html>
